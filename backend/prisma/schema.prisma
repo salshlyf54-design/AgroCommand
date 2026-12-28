@@ -1,0 +1,469 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// Enums (Aligned with AgroCommand Course MVP & Unified Domain Terminology)
+// =============================================================================
+
+enum SystemRole {
+  ADMIN
+  USER
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum FarmRole {
+  OWNER
+  SUPERVISOR
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum HealthStatus {
+  HEALTHY
+  ATTENTION
+  WARNING
+  CRITICAL
+}
+
+enum InspectionMethod {
+  MANUAL_OBSERVATION
+  PHONE
+  DRONE
+}
+
+enum InspectionStatus {
+  DRAFT
+  COMPLETED
+}
+
+enum PriorityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CaseSourceType {
+  OBSERVATION
+  INSPECTION
+  ALERT
+}
+
+enum CaseFollowUpStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  AWAITING_REINSPECT
+  CLOSED
+  REOPENED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+enum FollowUpOutcome {
+  IMPROVED
+  UNCHANGED
+  WORSENED
+  REOPENED
+}
+
+enum OperationType {
+  IRRIGATION
+  FERTILIZATION
+  PRUNING
+  TREATMENT
+  OTHER
+}
+
+enum AlertStatus {
+  UNREAD
+  ACKNOWLEDGED
+  ESCALATED
+}
+
+// =============================================================================
+// 1. Identity, Users & Farm Access Control (M01)
+// =============================================================================
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique @db.VarChar(150)
+  passwordHash String        @map("password_hash") @db.VarChar(255)
+  fullName     String        @map("full_name") @db.VarChar(150)
+  phone        String?       @db.VarChar(40)
+  systemRole   SystemRole    @default(USER) @map("system_role")
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  ownedFarms          Farm[]            @relation("FarmOwner")
+  memberships         FarmMembership[]
+  inspections         Inspection[]      @relation("InspectionAuthor")
+  createdCases        AgriculturalCase[] @relation("CaseCreator")
+  recommendations     Recommendation[]  @relation("RecommendationAuthor")
+  assignedTasks       FieldTask[]       @relation("TaskAssignee")
+  createdTasks        FieldTask[]       @relation("TaskAssigner")
+  followUpReviews     FollowUpReview[]  @relation("FollowUpReviewer")
+  farmOperations      FarmOperation[]   @relation("OperationExecutor")
+  acknowledgedAlerts  Alert[]           @relation("AlertAcknowledger")
+  reports             Report[]          @relation("ReportCreator")
+  auditLogs           AuditLog[]        @relation("AuditActor")
+
+  @@map("users")
+}
+
+model FarmMembership {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  farmId    String           @map("farm_id") @db.Uuid
+  role      FarmRole
+  status    MembershipStatus @default(ACTIVE)
+  startDate DateTime         @default(now()) @map("start_date")
+  endDate   DateTime?        @map("end_date")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, farmId])
+  @@index([farmId, status])
+  @@index([userId, status])
+  @@map("farm_memberships")
+}
+
+// =============================================================================
+// 2. Farms, Agricultural Zones & Lemon Trees (M03, M04)
+// =============================================================================
+
+model Farm {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(150)
+  location         String   @db.VarChar(255)
+  areaHectares     Decimal? @map("area_hectares") @db.Decimal(10, 2)
+  irrigationSystem String?  @map("irrigation_system") @db.VarChar(100)
+  notes            String?
+  ownerId          String   @map("owner_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  owner           User               @relation("FarmOwner", fields: [ownerId], references: [id])
+  memberships     FarmMembership[]
+  zones           AgriculturalZone[]
+  trees           Tree[]
+  inspections     Inspection[]
+  cases           AgriculturalCase[]
+  recommendations Recommendation[]
+  tasks           FieldTask[]
+  followUps       FollowUpReview[]
+  operations      FarmOperation[]
+  alerts          Alert[]
+  reports         Report[]
+  auditLogs       AuditLog[]
+
+  @@index([ownerId])
+  @@map("farms")
+}
+
+model AgriculturalZone {
+  id        String   @id @default(uuid()) @db.Uuid
+  farmId    String   @map("farm_id") @db.Uuid
+  code      String   @db.VarChar(50)
+  name      String   @db.VarChar(120)
+  areaSqm   Decimal? @map("area_sqm") @db.Decimal(12, 2)
+  soilType  String?  @map("soil_type") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  farm        Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  trees       Tree[]
+  inspections Inspection[]
+  cases       AgriculturalCase[]
+  operations  FarmOperation[]
+
+  @@unique([farmId, code])
+  @@index([farmId])
+  @@map("agricultural_zones")
+}
+
+model Tree {
+  id            String       @id @default(uuid()) @db.Uuid
+  farmId        String       @map("farm_id") @db.Uuid
+  zoneId        String       @map("zone_id") @db.Uuid
+  treeCode      String       @map("tree_code") @db.VarChar(64)
+  qrCode        String       @unique @map("qr_code") @db.VarChar(128)
+  rowLabel      String?      @map("row_label") @db.VarChar(64)
+  positionInRow String?      @map("position_in_row") @db.VarChar(64)
+  variety       String?      @db.VarChar(100)
+  ageYears      Decimal?     @map("age_years") @db.Decimal(4, 1)
+  growthStage   String?      @map("growth_stage") @db.VarChar(64)
+  healthStatus  HealthStatus @default(HEALTHY) @map("health_status")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  farm        Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone        AgriculturalZone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  inspections Inspection[]
+  cases       AgriculturalCase[]
+  operations  FarmOperation[]
+
+  @@unique([farmId, treeCode])
+  @@index([farmId, zoneId])
+  @@map("trees")
+}
+
+// =============================================================================
+// 3. Field Observations & Inspections (M05 — Supports Text Note Without Image/AI)
+// =============================================================================
+
+model Inspection {
+  id               String           @id @default(uuid()) @db.Uuid
+  farmId           String           @map("farm_id") @db.Uuid
+  zoneId           String           @map("zone_id") @db.Uuid
+  treeId           String?          @map("tree_id") @db.Uuid
+  inspectorId      String           @map("inspector_id") @db.Uuid
+  method           InspectionMethod @default(MANUAL_OBSERVATION)
+  observationText  String           @map("observation_text")
+  symptoms         String[]         @default([])
+  severityEstimate PriorityLevel?   @map("severity_estimate")
+  imageRef         String?          @map("image_ref") @db.VarChar(512)
+  capturedAt       DateTime         @default(now()) @map("captured_at")
+  status           InspectionStatus @default(COMPLETED)
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  farm             Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone             AgriculturalZone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  tree             Tree?              @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  inspector        User               @relation("InspectionAuthor", fields: [inspectorId], references: [id])
+  cases            AgriculturalCase[]
+  beforeFollowUps  FollowUpReview[]   @relation("BeforeInspection")
+  afterFollowUps   FollowUpReview[]   @relation("AfterInspection")
+
+  @@index([farmId, capturedAt])
+  @@index([treeId])
+  @@map("inspections")
+}
+
+// =============================================================================
+// 4. Agricultural Cases, Recommendations, Tasks, Operations & Follow-Up (M10, M12, M15)
+// =============================================================================
+
+model AgriculturalCase {
+  id             String             @id @default(uuid()) @db.Uuid
+  caseCode       String             @unique @map("case_code") @db.VarChar(32)
+  farmId         String             @map("farm_id") @db.Uuid
+  zoneId         String             @map("zone_id") @db.Uuid
+  treeId         String?            @map("tree_id") @db.Uuid
+  inspectionId   String?            @map("inspection_id") @db.Uuid
+  createdById    String             @map("created_by_id") @db.Uuid
+  title          String             @db.VarChar(200)
+  description    String?
+  sourceType     CaseSourceType     @default(OBSERVATION) @map("source_type")
+  diagnosisRef   String?            @map("diagnosis_ref") @db.VarChar(128) // Optional for future AI expansion
+  healthStatus   HealthStatus       @default(ATTENTION) @map("health_status")
+  priority       PriorityLevel      @default(MEDIUM)
+  followUpStatus CaseFollowUpStatus @default(OPEN) @map("follow_up_status")
+  openedAt       DateTime           @default(now()) @map("opened_at")
+  closedAt       DateTime?          @map("closed_at")
+  closeReason    String?            @map("close_reason")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  farm            Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone            AgriculturalZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  tree            Tree?            @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  inspection      Inspection?      @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  createdBy       User             @relation("CaseCreator", fields: [createdById], references: [id])
+  recommendations Recommendation[]
+  tasks           FieldTask[]
+  followUps       FollowUpReview[]
+  operations      FarmOperation[]
+  alerts          Alert[]
+  reports         Report[]
+
+  @@index([farmId, followUpStatus])
+  @@index([treeId])
+  @@map("agricultural_cases")
+}
+
+model Recommendation {
+  id                    String        @id @default(uuid()) @db.Uuid
+  farmId                String        @map("farm_id") @db.Uuid
+  caseId                String        @map("case_id") @db.Uuid
+  createdById           String        @map("created_by_id") @db.Uuid
+  actionText            String        @map("action_text")
+  reason                String
+  scientificSource      String        @map("scientific_source") @db.VarChar(255)
+  applicationConditions String?       @map("application_conditions")
+  priority              PriorityLevel @default(MEDIUM)
+  reviewStatus          ReviewStatus  @default(PENDING) @map("review_status")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  farm      Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  case      AgriculturalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdBy User             @relation("RecommendationAuthor", fields: [createdById], references: [id])
+
+  @@index([farmId, caseId])
+  @@map("recommendations")
+}
+
+model FieldTask {
+  id              String     @id @default(uuid()) @db.Uuid
+  taskCode        String     @unique @map("task_code") @db.VarChar(32)
+  farmId          String     @map("farm_id") @db.Uuid
+  caseId          String     @map("case_id") @db.Uuid
+  assigneeId      String     @map("assignee_id") @db.Uuid
+  assignedById    String     @map("assigned_by_id") @db.Uuid
+  title           String     @db.VarChar(200)
+  instructions    String?
+  dueDate         DateTime   @map("due_date")
+  status          TaskStatus @default(PENDING)
+  completedAt     DateTime?  @map("completed_at")
+  completionNotes String?    @map("completion_notes")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  farm       Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  case       AgriculturalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  assignee   User             @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  assignedBy User             @relation("TaskAssigner", fields: [assignedById], references: [id])
+
+  @@index([farmId, status, dueDate])
+  @@index([caseId])
+  @@map("field_tasks")
+}
+
+model FollowUpReview {
+  id                 String          @id @default(uuid()) @db.Uuid
+  farmId             String          @map("farm_id") @db.Uuid
+  caseId             String          @map("case_id") @db.Uuid
+  reviewerId         String          @map("reviewer_id") @db.Uuid
+  beforeInspectionId String?         @map("before_inspection_id") @db.Uuid
+  afterInspectionId  String?         @map("after_inspection_id") @db.Uuid
+  comparisonNotes    String          @map("comparison_notes")
+  outcome            FollowUpOutcome
+  reviewedAt         DateTime        @default(now()) @map("reviewed_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+
+  farm             Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  case             AgriculturalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  reviewer         User             @relation("FollowUpReviewer", fields: [reviewerId], references: [id])
+  beforeInspection Inspection?      @relation("BeforeInspection", fields: [beforeInspectionId], references: [id], onDelete: SetNull)
+  afterInspection  Inspection?      @relation("AfterInspection", fields: [afterInspectionId], references: [id], onDelete: SetNull)
+
+  @@index([farmId, caseId])
+  @@map("follow_up_reviews")
+}
+
+model FarmOperation {
+  id            String        @id @default(uuid()) @db.Uuid
+  farmId        String        @map("farm_id") @db.Uuid
+  zoneId        String        @map("zone_id") @db.Uuid
+  treeId        String?       @map("tree_id") @db.Uuid
+  caseId        String?       @map("case_id") @db.Uuid
+  executorId    String        @map("executor_id") @db.Uuid
+  operationType OperationType @map("operation_type")
+  quantity      Decimal?      @db.Decimal(10, 2)
+  unit          String?       @db.VarChar(32)
+  notes         String?
+  executedAt    DateTime      @default(now()) @map("executed_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  farm     Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone     AgriculturalZone  @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  tree     Tree?             @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  case     AgriculturalCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  executor User              @relation("OperationExecutor", fields: [executorId], references: [id])
+
+  @@index([farmId, executedAt])
+  @@map("farm_operations")
+}
+
+// =============================================================================
+// 5. Alerts, Immutable Reports & Security Audit Log (M09, M11)
+// =============================================================================
+
+model Alert {
+  id               String        @id @default(uuid()) @db.Uuid
+  farmId           String        @map("farm_id") @db.Uuid
+  caseId           String?       @map("case_id") @db.Uuid
+  title            String        @db.VarChar(200)
+  reason           String
+  priority         PriorityLevel @default(MEDIUM)
+  status           AlertStatus   @default(UNREAD)
+  acknowledgedById String?       @map("acknowledged_by_id") @db.Uuid
+  acknowledgedAt   DateTime?     @map("acknowledged_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  farm           Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  case           AgriculturalCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  acknowledgedBy User?             @relation("AlertAcknowledger", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, status])
+  @@map("alerts")
+}
+
+model Report {
+  id           String    @id @default(uuid()) @db.Uuid
+  reportCode   String    @unique @map("report_code") @db.VarChar(64)
+  version      Int       @default(1)
+  farmId       String    @map("farm_id") @db.Uuid
+  caseId       String?   @map("case_id") @db.Uuid
+  createdById  String    @map("created_by_id") @db.Uuid
+  title        String    @db.VarChar(200)
+  periodStart  DateTime? @map("period_start")
+  periodEnd    DateTime? @map("period_end")
+  snapshotJson Json      @map("snapshot_json")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  farm      Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  case      AgriculturalCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  createdBy User              @relation("ReportCreator", fields: [createdById], references: [id])
+
+  @@index([farmId, createdAt])
+  @@map("reports")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  farmId       String?  @map("farm_id") @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  action       String   @db.VarChar(64)
+  resourceType String   @map("resource_type") @db.VarChar(64)
+  resourceId   String   @map("resource_id") @db.VarChar(64)
+  details      Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  farm  Farm? @relation(fields: [farmId], references: [id], onDelete: SetNull)
+  actor User  @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([farmId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}

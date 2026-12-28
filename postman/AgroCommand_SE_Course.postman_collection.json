@@ -1,0 +1,312 @@
+{
+  "info": {
+    "name": "AgroCommand SE Course API Suite",
+    "_postman_id": "a9c0e112-4b67-4c9a-9f55-agrocommand001",
+    "description": "مجموعة اختبارات شاملة لواجهات AgroCommand REST API تغطي المصادقة JWT، التحقق من المدخلات، المسار الرئيسي (ملاحظة اصفرار الأوراق ← حالة ← متابعة ← عرض للمالك)، عزل المزارع (403)، وإغلاق الحالة.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "adminToken", "value": "" },
+    { "key": "supervisorToken", "value": "" },
+    { "key": "ownerNorthToken", "value": "" },
+    { "key": "ownerValleyToken", "value": "" },
+    { "key": "farmId", "value": "" },
+    { "key": "zoneId", "value": "" },
+    { "key": "treeId", "value": "" },
+    { "key": "inspectionId", "value": "" },
+    { "key": "caseId", "value": "" },
+    { "key": "taskId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Security Checks",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "GET Farms Without Token (Expect 401)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/farms" }
+        },
+        {
+          "name": "POST Login Invalid Password (Expect 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"supervisor.north@agrocommand.local\",\n  \"password\": \"WrongPass123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login Disabled Account (Expect 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"disabled@agrocommand.local\",\n  \"password\": \"Disabled@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication (JWT Login)",
+      "item": [
+        {
+          "name": "Login as Admin",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                "const d = pm.response.json();",
+                "pm.collectionVariables.set('adminToken', d.accessToken);",
+                "pm.test('No passwordHash exposed', () => pm.expect(d.user.passwordHash).to.be.undefined);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"admin@agrocommand.local\",\"password\":\"Admin@123\"}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as North Farm Supervisor",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                "pm.collectionVariables.set('supervisorToken', pm.response.json().accessToken);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"supervisor.north@agrocommand.local\",\"password\":\"Super@123\"}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as North Farm Owner",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                "pm.collectionVariables.set('ownerNorthToken', pm.response.json().accessToken);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"owner.north@agrocommand.local\",\"password\":\"Owner@123\"}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Valley Farm Owner (Cross-Farm Isolation Test)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                "pm.collectionVariables.set('ownerValleyToken', pm.response.json().accessToken);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"owner.valley@agrocommand.local\",\"password\":\"Owner@123\"}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Core Journey (Observation -> Case -> Task -> Owner View & Isolation)",
+      "item": [
+        {
+          "name": "GET Authorized Farms (Supervisor)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const list = pm.response.json(); pm.collectionVariables.set('farmId', list[0].id);"] }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/farms"
+          }
+        },
+        {
+          "name": "GET Farm Zones & Trees",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const trees = pm.response.json(); pm.collectionVariables.set('treeId', trees[0].id); pm.collectionVariables.set('zoneId', trees[0].zoneId);"] }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/trees?farmId={{farmId}}"
+          }
+        },
+        {
+          "name": "POST Text Observation (Invalid Empty -> Expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/inspections"
+          }
+        },
+        {
+          "name": "POST Text Observation «اصفرار الأوراق» (No Image/AI)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201)); pm.collectionVariables.set('inspectionId', pm.response.json().id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"farmId\": \"{{farmId}}\",\n  \"zoneId\": \"{{zoneId}}\",\n  \"treeId\": \"{{treeId}}\",\n  \"method\": \"MANUAL_OBSERVATION\",\n  \"observationText\": \"اصفرار الأوراق\",\n  \"symptoms\": [\"اصفرار الأوراق\"],\n  \"severityEstimate\": \"HIGH\"\n}"
+            },
+            "url": "{{baseUrl}}/inspections"
+          }
+        },
+        {
+          "name": "POST Open Agricultural Case From Observation",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201)); pm.collectionVariables.set('caseId', pm.response.json().id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"farmId\": \"{{farmId}}\",\n  \"zoneId\": \"{{zoneId}}\",\n  \"treeId\": \"{{treeId}}\",\n  \"inspectionId\": \"{{inspectionId}}\",\n  \"title\": \"متابعة اصفرار الأوراق على شجرة الليمون\",\n  \"sourceType\": \"OBSERVATION\",\n  \"priority\": \"HIGH\",\n  \"healthStatus\": \"WARNING\"\n}"
+            },
+            "url": "{{baseUrl}}/cases"
+          }
+        },
+        {
+          "name": "POST Assign Follow-Up Task With Due Date",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201)); pm.collectionVariables.set('taskId', pm.response.json().id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caseId\": \"{{caseId}}\",\n  \"title\": \"إعادة معاينة الشجرة وفحص الري\",\n  \"dueDate\": \"2027-01-10T09:00:00.000Z\"\n}"
+            },
+            "url": "{{baseUrl}}/tasks"
+          }
+        },
+        {
+          "name": "GET Case Result as Authorized North Owner (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }],
+            "url": "{{baseUrl}}/cases/{{caseId}}"
+          }
+        },
+        {
+          "name": "GET Case Result as Other-Farm Valley Owner (Expect 403 Forbidden)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerValleyToken}}" }],
+            "url": "{{baseUrl}}/cases/{{caseId}}"
+          }
+        },
+        {
+          "name": "POST Record Follow-Up Comparison & Close Case",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"closeReason\": \"تمت المعاينة وتحسنت حالة الشجرة بعد ضبط الري\",\n  \"finalHealthStatus\": \"HEALTHY\"\n}"
+            },
+            "url": "{{baseUrl}}/cases/{{caseId}}/close"
+          }
+        },
+        {
+          "name": "GET Owner Dashboard Summary (Live PostgreSQL Metrics)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }],
+            "url": "{{baseUrl}}/dashboard/summary?farmId={{farmId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Admin RBAC & Reports",
+      "item": [
+        {
+          "name": "GET Users as Non-Admin Owner (Expect 403)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }],
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "GET Users as Admin (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "POST Generate Immutable Farm Report",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"farmId\": \"{{farmId}}\",\n  \"title\": \"تقرير متابعة المزرعة الشمالية\"\n}"
+            },
+            "url": "{{baseUrl}}/reports"
+          }
+        }
+      ]
+    }
+  ]
+}

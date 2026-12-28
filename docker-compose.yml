@@ -1,0 +1,62 @@
+name: agrocommand
+
+services:
+  db:
+    image: postgres:17
+    container_name: agrocommand-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agrocommand}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agrocommand_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-agrocommand}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5435}:5432"
+    volumes:
+      - agrocommand_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agrocommand} -d ${POSTGRES_DB:-agrocommand}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agrocommand-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agrocommand}:${POSTGRES_PASSWORD:-agrocommand_dev_pass}@db:5432/${POSTGRES_DB:-agrocommand}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-agrocommand_se_course_jwt_secret_2026_change_in_prod}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: agrocommand-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
+
+volumes:
+  agrocommand_pgdata:
+    name: agrocommand_pgdata

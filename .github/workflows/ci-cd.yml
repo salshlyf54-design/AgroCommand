@@ -1,0 +1,94 @@
+name: AgroCommand CI/CD Pipeline
+
+on:
+  pull_request:
+    branches: [dev, production]
+  push:
+    branches: [dev, production]
+
+jobs:
+  backend-ci:
+    name: Backend Typecheck, Build & Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci || npm install
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build NestJS application
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
+  frontend-ci:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci || npm install
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build React production bundle
+        run: npm run build
+
+  docker-verify:
+    name: Verify Docker Compose Build
+    needs: [backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Build Docker images
+        run: docker compose build
+
+  deploy-production:
+    name: Production Release Gate
+    needs: [docker-verify]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved production release
+        uses: actions/checkout@v4
+
+      - name: Deployment notification
+        run: |
+          echo "Approved production release verified on branch production."
+          echo "Configure DEPLOY_WEBHOOK_URL secret to trigger Render/Railway/VPS deployment."

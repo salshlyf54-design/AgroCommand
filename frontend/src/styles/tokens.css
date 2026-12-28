@@ -1,0 +1,21 @@
+/* AgroCommand Design Tokens — Extracted from 04_Documentation/DESIGN_TOKENS.json (DS01) */
+:root {
+  --bg: #F3F7F6;
+  --surface: #FFFFFF;
+  --primary: #1B8244;
+  --primary-dark: #0F6A38;
+  --primary-light: #24964F;
+  --mint: #0E8B69;
+  --text: #173522;
+  --muted: #718077;
+  --border: #D6E6E1;
+  --accent: #FFE166;
+  --warning: #E88718;
+  --danger: #DB4141;
+  --sidebar-width: 256px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 2px 8px rgba(15, 106, 56, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 106, 56, 0.1);
+}
