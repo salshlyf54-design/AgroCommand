@@ -1,21 +1,30 @@
-/* AgroCommand Design Tokens — Extracted from 04_Documentation/DESIGN_TOKENS.json (DS01) */
+/* AgroCommand Design System — Inspired by XD Web 1920-7 / Web 1920-6 & DESIGN_TOKENS.json */
 :root {
-  --bg: #F3F7F6;
+  --bg: #F3F6F4;
   --surface: #FFFFFF;
+  --surface-soft: #F7FAF8;
+  --sidebar-bg: #0D3321;
+  --sidebar-bg-deep: #092618;
+  --sidebar-active: #1D5538;
   --primary: #1B8244;
   --primary-dark: #0F6A38;
   --primary-light: #24964F;
   --mint: #0E8B69;
-  --text: #173522;
-  --muted: #718077;
-  --border: #D6E6E1;
-  --accent: #FFE166;
+  --lime: #78B833;
+  --text: #142F20;
+  --text-secondary: #435B4E;
+  --muted: #6C8076;
+  --border: #DCE7E1;
+  --border-soft: #E9F0EC;
+  --accent: #F4C430;
   --warning: #E88718;
-  --danger: #DB4141;
-  --sidebar-width: 256px;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --shadow-sm: 0 2px 8px rgba(15, 106, 56, 0.06);
-  --shadow-md: 0 8px 24px rgba(15, 106, 56, 0.1);
+  --danger: #D9383A;
+  --sidebar-width: 262px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --shadow-xs: 0 1px 3px rgba(13, 51, 33, 0.05);
+  --shadow-sm: 0 4px 14px rgba(13, 51, 33, 0.06);
+  --shadow-md: 0 10px 30px rgba(13, 51, 33, 0.11);
+  --shadow-lg: 0 18px 46px rgba(13, 51, 33, 0.18);
 }

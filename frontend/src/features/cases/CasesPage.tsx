@@ -23,6 +23,7 @@ import {
   PriorityLevel,
   TreeRecord,
   ZoneRecord,
+  matchDiseaseImage,
 } from '../../types/domain';
 
 export const CasesPage: React.FC = () => {
@@ -56,6 +57,7 @@ export const CasesPage: React.FC = () => {
 
   // Case Details Modal
   const [activeCase, setActiveCase] = useState<CaseRecord | null>(null);
+  const [previewImg, setPreviewImg] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
   const [recForm, setRecForm] = useState({
     actionText: '',
     reason: '',
@@ -358,33 +360,61 @@ export const CasesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {cases.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.caseCode}</strong> — {c.title}
-                      {c.inspection && (
-                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                          الملاحظة: {c.inspection.observationText.slice(0, 75)}
+                {cases.map((c) => {
+                  const thumbUrl = matchDiseaseImage(`${c.title} ${c.inspection?.observationText || ''}`);
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <img
+                            src={thumbUrl}
+                            alt={c.title}
+                            onClick={() =>
+                              setPreviewImg({
+                                src: thumbUrl,
+                                title: `${c.caseCode} — ${c.title}`,
+                                subtitle: `${c.farm.name} · ${c.zone.code}${c.tree ? ` · ${c.tree.treeCode}` : ''}`,
+                              })
+                            }
+                            style={{
+                              width: 44,
+                              height: 44,
+                              borderRadius: 10,
+                              objectFit: 'cover',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                              border: '1px solid var(--border)',
+                            }}
+                            title="انقر لتكبير الصورة المرجعية للحالة"
+                          />
+                          <div>
+                            <strong>{c.caseCode}</strong> — {c.title}
+                            {c.inspection && (
+                              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                الملاحظة: {c.inspection.observationText.slice(0, 75)}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <div>{c.tree?.treeCode || 'المنطقة'} ({c.zone.code})</div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.farm.name}</div>
-                    </td>
-                    <td><PriorityBadge priority={c.priority} /></td>
-                    <td><CaseStatusBadge status={c.followUpStatus} /></td>
-                    <td>
-                      {c.tasks.length} مهمة · {c.followUps.length} مراجعة
-                    </td>
-                    <td>{formatDateOnlyAr(c.openedAt)}</td>
-                    <td>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCaseDetails(c.id)}>
-                        <Eye size={14} /> فتح والمتابعة
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <div>{c.tree?.treeCode || 'المنطقة'} ({c.zone.code})</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.farm.name}</div>
+                      </td>
+                      <td><PriorityBadge priority={c.priority} /></td>
+                      <td><CaseStatusBadge status={c.followUpStatus} /></td>
+                      <td>
+                        {c.tasks.length} مهمة · {c.followUps.length} مراجعة
+                      </td>
+                      <td>{formatDateOnlyAr(c.openedAt)}</td>
+                      <td>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCaseDetails(c.id)}>
+                          <Eye size={14} /> فتح والمتابعة
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -508,11 +538,26 @@ export const CasesPage: React.FC = () => {
             </div>
 
             {activeCase.inspection && (
-              <div style={{ padding: 12, background: '#F4FAF7', borderRadius: 10, border: '1px solid #D6E6E1' }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>الملاحظة الميدانية الأصلية:</div>
-                <div>{activeCase.inspection.observationText}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
-                  تاريخ التسجيل: {formatDateAr(activeCase.inspection.capturedAt)}
+              <div style={{ padding: 12, background: '#F4FAF7', borderRadius: 12, border: '1px solid #D6E6E1', display: 'flex', gap: 12, alignItems: 'center' }}>
+                <img
+                  src={matchDiseaseImage(`${activeCase.title} ${activeCase.inspection.observationText}`)}
+                  alt={activeCase.title}
+                  onClick={() =>
+                    setPreviewImg({
+                      src: matchDiseaseImage(`${activeCase.title} ${activeCase.inspection?.observationText || ''}`),
+                      title: `${activeCase.caseCode} — ${activeCase.title}`,
+                      subtitle: activeCase.inspection?.observationText,
+                    })
+                  }
+                  style={{ width: 72, height: 72, borderRadius: 10, objectFit: 'cover', cursor: 'pointer', flexShrink: 0, border: '1px solid #CFE0D6' }}
+                  title="انقر لتكبير الصورة المرجعية"
+                />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>الملاحظة الميدانية الأصلية:</div>
+                  <div>{activeCase.inspection.observationText}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                    تاريخ التسجيل: {formatDateAr(activeCase.inspection.capturedAt)}
+                  </div>
                 </div>
               </div>
             )}
@@ -652,6 +697,27 @@ export const CasesPage: React.FC = () => {
                   </form>
                 )}
               </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(previewImg)}
+        title={previewImg?.title || 'معاينة الصورة المرجعية'}
+        onClose={() => setPreviewImg(null)}
+      >
+        {previewImg && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)' }}>
+              <img
+                src={previewImg.src}
+                alt={previewImg.title}
+                style={{ width: '100%', maxHeight: 380, objectFit: 'cover', display: 'block' }}
+              />
+            </div>
+            {previewImg.subtitle && (
+              <div style={{ fontSize: 13.5, color: 'var(--muted)' }}>{previewImg.subtitle}</div>
             )}
           </div>
         )}

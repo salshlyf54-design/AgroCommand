@@ -68,7 +68,7 @@ export interface ZoneRecord {
   name: string;
   areaSqm: string | number | null;
   soilType: string | null;
-  farm: { id: string; name: string };
+  farm: { id: string; name: string; location?: string };
   _count?: { trees: number; inspections: number; cases: number };
 }
 
@@ -103,7 +103,7 @@ export interface InspectionRecord {
   status: 'DRAFT' | 'COMPLETED';
   farm: { id: string; name: string };
   zone: { id: string; code: string; name: string };
-  tree: { id: string; treeCode: string; qrCode: string; healthStatus: HealthStatus } | null;
+  tree: { id: string; treeCode: string; qrCode?: string; healthStatus: HealthStatus } | null;
   inspector: { id: string; fullName: string; email?: string };
   _count?: { cases: number };
 }
@@ -186,6 +186,36 @@ export interface CaseRecord {
   followUps: FollowUpRecord[];
 }
 
+export interface SymptomGuideItem {
+  code: string;
+  label: string;
+  scientificName: string;
+  category: string;
+  severityLevel: PriorityLevel;
+  imageUrl: string;
+  possibleCauses: string;
+  fieldCheckHint: string;
+  safeActionHint: string;
+  observedCount?: number;
+}
+
+export interface ZoneBreakdownItem {
+  id: string;
+  farmId: string;
+  code: string;
+  name: string;
+  farmName: string;
+  areaSqm: number | null;
+  soilType: string | null;
+  treesCount: number;
+  healthyTreesCount: number;
+  inspectedTreesCount: number;
+  coveragePercent: number;
+  healthScorePercent: number;
+  inspectionsCount: number;
+  openCasesCount: number;
+}
+
 export interface DashboardSummary {
   generatedAt: string;
   metrics: {
@@ -195,6 +225,7 @@ export interface DashboardSummary {
     totalTrees: number;
     inspectedTreesCount: number;
     inspectionCoveragePercent: number;
+    overallHealthPercent: number;
     totalInspections: number;
     openCasesCount: number;
     closedCasesCount: number;
@@ -204,17 +235,31 @@ export interface DashboardSummary {
     overdueTasksCount: number;
     unreadAlertsCount: number;
   };
-  zonesBreakdown: Array<{
-    id: string;
-    code: string;
-    name: string;
-    farmName: string;
-    treesCount: number;
+  healthDistribution: {
+    HEALTHY: number;
+    ATTENTION: number;
+    WARNING: number;
+    CRITICAL: number;
+  };
+  ageDistribution: {
+    young: number;
+    medium: number;
+    mature: number;
+    unspecified: number;
+  };
+  sevenDayTrend: Array<{
+    date: string;
+    label: string;
     inspectionsCount: number;
-    openCasesCount: number;
+    casesOpenedCount: number;
+    healthScore: number;
   }>;
+  diseaseAtlas: SymptomGuideItem[];
+  zonesBreakdown: ZoneBreakdownItem[];
   recentCases: CaseRecord[];
   recentTasks: TaskRecord[];
+  recentObservations: InspectionRecord[];
+  recentAlerts: AlertRecord[];
   recentActivities: Array<{
     id: string;
     action: string;
@@ -245,15 +290,8 @@ export interface AlertRecord {
   createdAt: string;
   acknowledgedAt: string | null;
   farm: { id: string; name: string };
-  case: { id: string; caseCode: string; title: string; followUpStatus: CaseFollowUpStatus } | null;
-  acknowledgedBy: { id: string; fullName: string } | null;
-}
-
-export interface SymptomGuideItem {
-  label: string;
-  category: string;
-  possibleCauses: string;
-  fieldCheckHint: string;
+  case: { id: string; caseCode: string; title: string; followUpStatus?: CaseFollowUpStatus } | null;
+  acknowledgedBy?: { id: string; fullName: string } | null;
 }
 
 export const HEALTH_LABELS: Record<HealthStatus, string> = {
@@ -295,5 +333,15 @@ export const OUTCOME_LABELS: Record<FollowUpOutcome, string> = {
 export const METHOD_LABELS: Record<InspectionMethod, string> = {
   MANUAL_OBSERVATION: 'ملاحظة ميدانية نصية',
   PHONE: 'فحص بالهاتف',
-  DRONE: 'تصوير جوي (مستقبلي)',
+  DRONE: 'تصوير جوي (توسّع)',
 };
+
+export function matchDiseaseImage(text: string, symptoms: string[] = []): string {
+  const combined = `${text} ${symptoms.join(' ')}`;
+  if (combined.includes('اصفرار') || combined.includes('اخضرار')) return '/images/disease-yellowing.jpg';
+  if (combined.includes('تبقّع') || combined.includes('تبقع') || combined.includes('تقرح')) return '/images/disease-canker.jpg';
+  if (combined.includes('التفاف') || combined.includes('أنفاق') || combined.includes('صانعة')) return '/images/disease-leafminer.jpg';
+  if (combined.includes('بسيلا') || combined.includes('قشرية') || combined.includes('عسلية') || combined.includes('حشرات')) return '/images/disease-psyllid.jpg';
+  if (combined.includes('ذبول') || combined.includes('جفاف') || combined.includes('جذور')) return '/images/disease-wilting.jpg';
+  return '/images/disease-healthy.jpg';
+}

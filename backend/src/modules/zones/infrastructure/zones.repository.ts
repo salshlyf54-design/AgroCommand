@@ -20,7 +20,7 @@ export class ZonesRepository {
           : {}),
       },
       include: {
-        farm: { select: { id: true, name: true } },
+        farm: { select: { id: true, name: true, location: true } },
         _count: { select: { trees: true, inspections: true, cases: true } },
       },
       orderBy: [{ farm: { name: 'asc' } }, { code: 'asc' }],
@@ -31,8 +31,42 @@ export class ZonesRepository {
     return this.prisma.agriculturalZone.findUnique({
       where: { id },
       include: {
-        farm: { select: { id: true, name: true } },
-        trees: { orderBy: { treeCode: 'asc' } },
+        farm: { select: { id: true, name: true, location: true, irrigationSystem: true } },
+        trees: {
+          include: {
+            _count: { select: { inspections: true, cases: true } },
+          },
+          orderBy: { treeCode: 'asc' },
+        },
+        inspections: {
+          include: {
+            tree: { select: { id: true, treeCode: true, healthStatus: true } },
+            inspector: { select: { id: true, fullName: true } },
+          },
+          orderBy: { capturedAt: 'desc' },
+          take: 20,
+        },
+        cases: {
+          include: {
+            tree: { select: { id: true, treeCode: true, healthStatus: true } },
+            inspection: { select: { id: true, observationText: true, symptoms: true, capturedAt: true } },
+            recommendations: { orderBy: { createdAt: 'desc' } },
+            tasks: {
+              include: { assignee: { select: { id: true, fullName: true } } },
+              orderBy: { dueDate: 'asc' },
+            },
+            followUps: {
+              include: { reviewer: { select: { id: true, fullName: true } } },
+              orderBy: { reviewedAt: 'desc' },
+            },
+          },
+          orderBy: { openedAt: 'desc' },
+        },
+        operations: {
+          include: { executor: { select: { id: true, fullName: true } } },
+          orderBy: { executedAt: 'desc' },
+          take: 10,
+        },
         _count: { select: { trees: true, inspections: true, cases: true } },
       },
     });

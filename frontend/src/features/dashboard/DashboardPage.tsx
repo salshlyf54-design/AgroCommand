@@ -1,32 +1,57 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
+  ArrowLeft,
   Bell,
+  Calendar,
   CheckCircle2,
+  ChevronLeft,
   ClipboardPlus,
+  Eye,
+  FileBarChart2,
+  MapPin,
   RefreshCw,
+  ShieldAlert,
+  Sparkles,
   Trees,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
 import {
-  CaseStatusBadge,
+  DiseaseLightbox,
+  FarmHealthAreaChart,
+  RadialRing,
+  TreeDonutChart,
+} from '../../shared/components/Charts';
+import {
   formatDateAr,
-  formatDateOnlyAr,
-  OutcomeBadge,
   PriorityBadge,
-  TaskStatusBadge,
 } from '../../shared/components/StatusBadge';
-import { DashboardSummary, FarmSummary } from '../../types/domain';
+import {
+  DashboardSummary,
+  FarmSummary,
+  matchDiseaseImage,
+  SymptomGuideItem,
+} from '../../types/domain';
+
+function healthWord(score: number): string {
+  if (score >= 90) return 'ممتازة';
+  if (score >= 78) return 'جيدة جدًا';
+  if (score >= 60) return 'جيدة';
+  return 'تحتاج متابعة';
+}
 
 export const DashboardPage: React.FC = () => {
   const { isAdmin, isSupervisor } = useAuth();
+  const navigate = useNavigate();
+
   const [farms, setFarms] = useState<FarmSummary[]>([]);
   const [selectedFarmId, setSelectedFarmId] = useState('');
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [donutMode, setDonutMode] = useState<'health' | 'age'>('health');
+  const [lightboxItem, setLightboxItem] = useState<SymptomGuideItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -37,13 +62,17 @@ export const DashboardPage: React.FC = () => {
       const [farmList, dash] = await Promise.all([
         api.get<FarmSummary[]>('/farms'),
         api.get<DashboardSummary>(
-          farmId ? `/dashboard/summary?farmId=${encodeURIComponent(farmId)}` : '/dashboard/summary',
+          farmId
+            ? `/dashboard/summary?farmId=${encodeURIComponent(farmId)}`
+            : '/dashboard/summary',
         ),
       ]);
       setFarms(farmList);
       setSummary(dash);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذّر تحميل بيانات لوحة التحكم.');
+      setError(
+        err instanceof ApiError ? err.message : 'تعذّر تحميل بيانات لوحة التحكم.',
+      );
     } finally {
       setLoading(false);
     }
@@ -58,316 +87,576 @@ export const DashboardPage: React.FC = () => {
     loadData(value);
   };
 
+  const activeFarm = farms.find((f) => f.id === selectedFarmId) || (farms.length === 1 ? farms[0] : null);
   const m = summary?.metrics;
+
+  const healthSlices = summary
+    ? [
+        { label: 'أشجار سليمة', value: summary.healthDistribution.HEALTHY, color: '#1B8244' },
+        { label: 'تحتاج انتباهًا', value: summary.healthDistribution.ATTENTION, color: '#78B833' },
+        { label: 'حالة تحذير', value: summary.healthDistribution.WARNING, color: '#E88718' },
+        { label: 'حالة حرجة', value: summary.healthDistribution.CRITICAL, color: '#D9383A' },
+      ]
+    : [];
+
+  const ageSlices = summary
+    ? [
+        { label: 'أشجار يافعة (0-3 سنوات)', value: summary.ageDistribution.young, color: '#F4C430' },
+        { label: 'أشجار متوسطة (4-7 سنوات)', value: summary.ageDistribution.medium, color: '#65A832' },
+        { label: 'أشجار كبيرة (+7 سنوات)', value: summary.ageDistribution.mature, color: '#0F6A38' },
+      ]
+    : [];
 
   return (
     <div>
-      <div className="toolbar" style={{ justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
-            className="select"
-            style={{ width: 260 }}
-            value={selectedFarmId}
-            onChange={(e) => handleFarmChange(e.target.value)}
-          >
-            <option value="">جميع المزارع المخوّلة ({farms.length})</option>
-            {farms.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} — {f.location}
-              </option>
-            ))}
-          </select>
-
-          <button type="button" className="btn btn-secondary" onClick={() => loadData()}>
-            <RefreshCw size={15} />
-            تحديث فوري
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {(isSupervisor || isAdmin) && (
-            <Link to="/inspections" className="btn btn-primary">
-              <ClipboardPlus size={16} />
-              تسجيل ملاحظة على شجرة
-            </Link>
-          )}
-          <Link to="/cases" className="btn btn-secondary">
-            متابعة الحالات
-          </Link>
-          <Link to="/reports" className="btn btn-secondary">
-            التقارير والتنبيهات
-          </Link>
-        </div>
-      </div>
-
       {error && <div className="alert alert-error">{error}</div>}
 
-      {loading && !summary ? (
-        <div className="card empty-state">جارٍ احتساب المؤشرات الحية من قاعدة بيانات PostgreSQL...</div>
-      ) : (
-        m && (
-          <>
-            <div className="kpi-grid">
-              {isAdmin && m.totalRegisteredUsers !== null && (
-                <div className="kpi-card">
-                  <div className="kpi-label">
-                    <span>إجمالي المستخدمين</span>
-                    <Users size={18} color="#1B8244" />
+      {/* ====================================================================
+          1. HERO ORCHARD BANNER + FLOATING KPI STRIP (Matches Web 1920-7!)
+         ==================================================================== */}
+      <section className="orchard-hero">
+        <div className="orchard-hero-bg" />
+        <div className="orchard-hero-scrim" />
+
+        <div className="orchard-hero-inner">
+          <div className="hero-top-row">
+            <div>
+              <h1 className="hero-farm-title">
+                {activeFarm ? activeFarm.name : `جميع المزارع المخوّلة (${farms.length})`}
+              </h1>
+              <div className="hero-farm-meta">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <MapPin size={15} color="#FFE166" />
+                  {activeFarm ? activeFarm.location : 'اليمن — الحديدة · منظومة متابعة مزارع الليمون'}
+                </span>
+                {activeFarm?.irrigationSystem && (
+                  <span>• {activeFarm.irrigationSystem}</span>
+                )}
+                {isAdmin && m?.totalRegisteredUsers !== null && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    • <Users size={14} /> {m?.totalRegisteredUsers} مستخدمًا مسجلًا
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="hero-controls">
+              <select
+                className="glass-select"
+                value={selectedFarmId}
+                onChange={(e) => handleFarmChange(e.target.value)}
+                aria-label="تصفية حسب المزرعة"
+              >
+                <option value="">جميع المزارع المخوّلة ({farms.length})</option>
+                {farms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+
+              <span className="glass-pill">
+                <Calendar size={14} />
+                {new Date().toLocaleDateString('ar-YE', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
+
+              <button
+                type="button"
+                className="glass-pill"
+                style={{ cursor: 'pointer' }}
+                onClick={() => loadData()}
+              >
+                <RefreshCw size={14} />
+                آخر تحديث: {summary ? new Date(summary.generatedAt).toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }) : 'الآن'}
+              </button>
+            </div>
+          </div>
+
+          {/* Floating KPI Cards */}
+          {loading && !summary ? (
+            <div className="card empty-state" style={{ marginBottom: 0 }}>
+              جارٍ احتساب المؤشرات الحية من قاعدة بيانات PostgreSQL...
+            </div>
+          ) : (
+            m && (
+              <div className="hero-kpi-row">
+                {/* Circular Overall Health Card */}
+                <div className="hero-health-card">
+                  <RadialRing
+                    value={m.overallHealthPercent}
+                    size={96}
+                    strokeWidth={9}
+                    label="الصحة العامة"
+                  />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: '#142F20' }}>
+                      حالة البستان: {healthWord(m.overallHealthPercent)}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6C8076', marginTop: 3 }}>
+                      محسوبة مباشرة من حالة <strong>{m.totalTrees}</strong> شجرة ليمون في قاعدة البيانات
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 7,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: '#E5F6EC',
+                        color: '#0F6A38',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      <Sparkles size={12} /> تغطية الفحص {m.inspectionCoveragePercent}%
+                    </div>
                   </div>
-                  <div className="kpi-value">{m.totalRegisteredUsers}</div>
-                  <div className="kpi-hint">الحسابات المسجلة في النظام</div>
+                </div>
+
+                {/* Trees KPI */}
+                <div className="hero-stat-card">
+                  <div className="hero-stat-head">
+                    <span>أشجار الليمون</span>
+                    <span className="stat-icon-circle" style={{ background: '#E6F5EC', color: '#1B8244' }}>
+                      <Trees size={18} />
+                    </span>
+                  </div>
+                  <div className="hero-stat-value">{m.totalTrees}</div>
+                  <div className="hero-stat-sub">
+                    تم فحص {m.inspectedTreesCount} شجرة · {m.totalZones} مناطق
+                  </div>
+                </div>
+
+                {/* Open Cases KPI */}
+                <div className="hero-stat-card">
+                  <div className="hero-stat-head">
+                    <span>الحالات الزراعية</span>
+                    <span className="stat-icon-circle" style={{ background: '#FEF3E2', color: '#D97706' }}>
+                      <AlertTriangle size={18} />
+                    </span>
+                  </div>
+                  <div className="hero-stat-value" style={{ color: m.openCasesCount > 0 ? '#B45F06' : '#0F6A38' }}>
+                    {m.openCasesCount}
+                  </div>
+                  <div className="hero-stat-sub">
+                    مفتوحة · مغلقة بسجل محفوظ: <strong>{m.closedCasesCount}</strong>
+                  </div>
+                </div>
+
+                {/* Tasks KPI */}
+                <div className="hero-stat-card">
+                  <div className="hero-stat-head">
+                    <span>مهام المتابعة</span>
+                    <span className="stat-icon-circle" style={{ background: '#E4F3FA', color: '#0B5D8A' }}>
+                      <CheckCircle2 size={18} />
+                    </span>
+                  </div>
+                  <div className="hero-stat-value">
+                    {m.completedTasksCount} / {m.totalTasksCount}
+                  </div>
+                  <div className="hero-stat-sub">
+                    {m.overdueTasksCount > 0
+                      ? `متأخرة: ${m.overdueTasksCount} مهام`
+                      : 'لا توجد مهام متأخرة'}
+                  </div>
+                </div>
+
+                {/* Unread Alerts KPI */}
+                <div className="hero-stat-card">
+                  <div className="hero-stat-head">
+                    <span>التنبيهات</span>
+                    <span className="stat-icon-circle" style={{ background: '#FDEAEA', color: '#D9383A' }}>
+                      <Bell size={18} />
+                    </span>
+                  </div>
+                  <div className="hero-stat-value" style={{ color: m.unreadAlertsCount > 0 ? '#D9383A' : '#0F6A38' }}>
+                    {m.unreadAlertsCount}
+                  </div>
+                  <div className="hero-stat-sub">
+                    {m.unreadAlertsCount > 0 ? 'تتطلب مراجعة وإقرار' : 'تم الاطلاع على الكل'}
+                  </div>
+                </div>
+              </div>
+            )
+          )}
+        </div>
+      </section>
+
+      {/* ====================================================================
+          2. QUICK ACTIONS BAR (Matches Web 1920-7!)
+         ==================================================================== */}
+      <div className="quick-actions-grid">
+        <Link to="/inspections" className="quick-action-card">
+          <div className="quick-action-left">
+            <div className="quick-action-icon">
+              <ClipboardPlus size={20} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>
+                {isSupervisor || isAdmin ? 'تسجيل ملاحظة على شجرة' : 'استعراض الملاحظات والأطلس'}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                توثيق فوري للأعراض دون صورة أو تشخيص آلي
+              </div>
+            </div>
+          </div>
+          <ChevronLeft size={18} color="#6C8076" />
+        </Link>
+
+        <Link to="/cases" className="quick-action-card">
+          <div className="quick-action-left">
+            <div className="quick-action-icon" style={{ background: '#FEF3E2', color: '#B45F06' }}>
+              <ShieldAlert size={20} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>متابعة الحالات والتوصيات</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                مقارنة قبل/بعد، إسناد مهام، وإغلاق موثّق
+              </div>
+            </div>
+          </div>
+          <ChevronLeft size={18} color="#6C8076" />
+        </Link>
+
+        <Link to="/reports" className="quick-action-card">
+          <div className="quick-action-left">
+            <div className="quick-action-icon" style={{ background: '#E4F3FA', color: '#0B5D8A' }}>
+              <FileBarChart2 size={20} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>تقارير المزرعة والتنبيهات</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                إصدار نسخة تقرير ثابتة مباشرة من PostgreSQL
+              </div>
+            </div>
+          </div>
+          <ChevronLeft size={18} color="#6C8076" />
+        </Link>
+      </div>
+
+      {summary && (
+        <>
+          {/* ====================================================================
+              3. MIDDLE ROW: SECTORS RING CARDS + 7-DAY HEALTH TREND (Web 1920-7)
+             ==================================================================== */}
+          <div className="dashboard-mid-grid">
+            <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card-header">
+                <div className="card-title">حالة القطاعات والمناطق الزراعية</div>
+                <Link to="/zones" className="btn btn-secondary btn-sm">
+                  خريطة وتحليل القطاعات <ArrowLeft size={14} />
+                </Link>
+              </div>
+
+              {summary.zonesBreakdown.length === 0 ? (
+                <div className="empty-state">لا توجد مناطق زراعية مسجلة ضمن هذا النطاق.</div>
+              ) : (
+                <div className="sectors-grid">
+                  {summary.zonesBreakdown.map((z) => (
+                    <div key={z.id} className="sector-card">
+                      <div style={{ fontWeight: 800, fontSize: 15, color: '#142F20' }}>
+                        {z.code}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: -4 }}>
+                        {z.name}
+                      </div>
+
+                      <RadialRing
+                        value={z.healthScorePercent}
+                        size={86}
+                        strokeWidth={8}
+                        label={healthWord(z.healthScorePercent)}
+                      />
+
+                      <div className="sector-stats-line">
+                        <span>{z.treesCount} شجرة</span>
+                        <span>تغطية {z.coveragePercent}%</span>
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: z.openCasesCount > 0 ? '#B45F06' : '#0F6A38', fontWeight: 700 }}>
+                        {z.openCasesCount > 0 ? `${z.openCasesCount} حالات مفتوحة` : 'لا توجد حالات مفتوحة'}
+                      </div>
+
+                      <Link
+                        to={`/zones/${z.id}`}
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '100%', marginTop: 2 }}
+                      >
+                        عرض التفاصيل <ArrowLeft size={13} />
+                      </Link>
+                    </div>
+                  ))}
                 </div>
               )}
-
-              <div className="kpi-card">
-                <div className="kpi-label">
-                  <span>الأشجار المفحوصة وتغطية الفحص</span>
-                  <Trees size={18} color="#1B8244" />
-                </div>
-                <div className="kpi-value">
-                  {m.inspectedTreesCount} / {m.totalTrees}
-                </div>
-                <div className="kpi-hint">
-                  نسبة التغطية: <strong>{m.inspectionCoveragePercent}%</strong> · {m.totalInspections} ملاحظة/فحص
-                </div>
-              </div>
-
-              <div className="kpi-card">
-                <div className="kpi-label">
-                  <span>الحالات المفتوحة</span>
-                  <AlertTriangle size={18} color="#E88718" />
-                </div>
-                <div className="kpi-value" style={{ color: m.openCasesCount > 0 ? '#B45F06' : '#0F6A38' }}>
-                  {m.openCasesCount}
-                </div>
-                <div className="kpi-hint">
-                  مغلقة بسجل متابعة محفوظ: <strong>{m.closedCasesCount}</strong> (الإجمالي: {m.totalCasesCount})
-                </div>
-              </div>
-
-              <div className="kpi-card">
-                <div className="kpi-label">
-                  <span>مهام المتابعة</span>
-                  <CheckCircle2 size={18} color="#0E8B69" />
-                </div>
-                <div className="kpi-value">
-                  {m.completedTasksCount} / {m.totalTasksCount}
-                </div>
-                <div className="kpi-hint">
-                  مهام متأخرة: <strong style={{ color: m.overdueTasksCount > 0 ? '#DB4141' : 'inherit' }}>{m.overdueTasksCount}</strong>
-                </div>
-              </div>
-
-              <div className="kpi-card">
-                <div className="kpi-label">
-                  <span>تنبيهات غير مقروءة</span>
-                  <Bell size={18} color="#DB4141" />
-                </div>
-                <div className="kpi-value">{m.unreadAlertsCount}</div>
-                <div className="kpi-hint">
-                  المزارع: {m.totalFarms} · المناطق الزراعية: {m.totalZones}
-                </div>
-              </div>
             </div>
 
-            <div className="two-col-grid">
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">أحدث الحالات الزراعية ونتائج المتابعة</div>
-                  <Link to="/cases" className="btn btn-secondary btn-sm">
-                    عرض الكل
-                  </Link>
-                </div>
+            <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card-header">
+                <div className="card-title">صحة المزرعة ونشاط المتابعة خلال 7 أيام</div>
+                <span className="badge badge-success">بيانات حية</span>
+              </div>
+              <FarmHealthAreaChart data={summary.sevenDayTrend} />
+            </div>
+          </div>
 
-                {summary.recentCases.length === 0 ? (
-                  <div className="empty-state">لا توجد حالات مسجلة ضمن هذا النطاق بعد.</div>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>الحالة</th>
-                          <th>الشجرة / المربع</th>
-                          <th>الأولوية</th>
-                          <th>حالة المتابعة</th>
-                          <th>المهام / المراجعة</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {summary.recentCases.map((c) => (
-                          <tr key={c.id}>
-                            <td>
-                              <strong>{c.caseCode}</strong>
-                              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{c.title}</div>
-                              {c.inspection && (
-                                <div style={{ fontSize: 11.5, color: '#0E8B69', marginTop: 2 }}>
-                                  ملاحظة: {c.inspection.observationText.slice(0, 70)}
-                                </div>
-                              )}
-                            </td>
-                            <td>
-                              <div>{c.tree?.treeCode || 'على مستوى المنطقة'}</div>
-                              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                {c.zone.code} · {c.farm.name}
-                              </div>
-                            </td>
-                            <td>
-                              <PriorityBadge priority={c.priority} />
-                            </td>
-                            <td>
-                              <CaseStatusBadge status={c.followUpStatus} />
-                              {c.closeReason && (
-                                <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 3 }}>
-                                  {c.closeReason}
-                                </div>
-                              )}
-                            </td>
-                            <td>
-                              <div>{c.tasks.length} مهمة</div>
-                              {c.followUps[0] && (
-                                <div style={{ marginTop: 4 }}>
-                                  <OutcomeBadge outcome={c.followUps[0].outcome} />
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+          {/* ====================================================================
+              4. BOTTOM 3-COLUMN ROW: DONUT + TOP OBSERVATIONS + RECENT ALERTS
+             ==================================================================== */}
+          <div className="dashboard-bottom-grid">
+            {/* Donut Distribution Card */}
+            <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card-header">
+                <div className="card-title">توزيع أشجار الليمون</div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${donutMode === 'health' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setDonutMode('health')}
+                  >
+                    الصحة
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${donutMode === 'age' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setDonutMode('age')}
+                  >
+                    العمر
+                  </button>
+                </div>
               </div>
 
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">مهام المتابعة ومواعيدها</div>
-                  <Link to="/tasks" className="btn btn-secondary btn-sm">
-                    إدارة المهام
-                  </Link>
-                </div>
-
-                {summary.recentTasks.length === 0 ? (
-                  <div className="empty-state">لا توجد مهام متابعة مسندة حاليًا.</div>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>المهمة</th>
-                          <th>المسؤول</th>
-                          <th>الموعد</th>
-                          <th>الحالة</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {summary.recentTasks.map((t) => (
-                          <tr key={t.id}>
-                            <td>
-                              <strong>{t.title}</strong>
-                              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                {t.case?.caseCode} {t.case?.tree ? `· ${t.case.tree.treeCode}` : ''}
-                              </div>
-                            </td>
-                            <td>{t.assignee.fullName}</td>
-                            <td>{formatDateOnlyAr(t.dueDate)}</td>
-                            <td>
-                              <TaskStatusBadge status={t.status} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+              <TreeDonutChart
+                slices={donutMode === 'health' ? healthSlices : ageSlices}
+                centerValue={summary.metrics.totalTrees}
+                centerLabel="إجمالي الأشجار"
+              />
             </div>
 
-            <div className="two-col-grid">
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">ملخص المناطق الزراعية وتغطيتها</div>
-                </div>
-                {summary.zonesBreakdown.length === 0 ? (
-                  <div className="empty-state">لا توجد مناطق مسجلة.</div>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>الرمز</th>
-                          <th>المنطقة / المزرعة</th>
-                          <th>الأشجار</th>
-                          <th>الملاحظات</th>
-                          <th>حالات مفتوحة</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {summary.zonesBreakdown.map((z) => (
-                          <tr key={z.id}>
-                            <td><strong>{z.code}</strong></td>
-                            <td>
-                              <div>{z.name}</div>
-                              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{z.farmName}</div>
-                            </td>
-                            <td>{z.treesCount}</td>
-                            <td>{z.inspectionsCount}</td>
-                            <td>
-                              <span className={`badge ${z.openCasesCount > 0 ? 'badge-warning' : 'badge-success'}`}>
-                                {z.openCasesCount}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+            {/* Latest Field Observations (With Expressive Disease Thumbnails!) */}
+            <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card-header">
+                <div className="card-title">أبرز الملاحظات الميدانية</div>
+                <Link to="/inspections" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary)' }}>
+                  عرض الكل ←
+                </Link>
               </div>
 
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">
-                    <Activity size={17} />
-                    الأنشطة الحديثة (سجل التدقيق الحي)
-                  </div>
-                </div>
-                {summary.recentActivities.length === 0 ? (
-                  <div className="empty-state">لا توجد أنشطة حديثة بعد.</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {summary.recentActivities.map((act) => (
-                      <div
-                        key={act.id}
+              {summary.recentObservations.length === 0 ? (
+                <div className="empty-state">لم تُسجَّل ملاحظات ميدانية بعد.</div>
+              ) : (
+                summary.recentObservations.slice(0, 4).map((obs) => {
+                  const thumb = matchDiseaseImage(obs.observationText, obs.symptoms);
+                  return (
+                    <div key={obs.id} className="feed-item">
+                      <img
+                        src={thumb}
+                        alt="صورة العَرَض"
                         style={{
-                          padding: '10px 12px',
-                          background: '#F8FCFA',
+                          width: 44,
+                          height: 44,
                           borderRadius: 10,
-                          border: '1px solid #E5F0EC',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          gap: 10,
+                          objectFit: 'cover',
+                          flexShrink: 0,
+                          border: '1px solid #DCE7E1',
                         }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                            {act.action} — <span style={{ color: 'var(--primary)' }}>{act.resourceType}</span>
-                          </div>
-                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                            بواسطة: {act.actor.fullName} {act.farm ? `· ${act.farm.name}` : ''}
-                          </div>
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 13,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {obs.observationText}
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
-                          {formatDateAr(act.createdAt)}
+                        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                          {obs.tree?.treeCode || obs.zone.code} · {obs.inspector.fullName}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                        {new Date(obs.capturedAt).toLocaleDateString('ar-YE', { day: 'numeric', month: 'short' })}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
-          </>
-        )
+
+            {/* Recent Alerts Feed */}
+            <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card-header">
+                <div className="card-title">التنبيهات الأخيرة</div>
+                <Link to="/reports" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary)' }}>
+                  عرض جميع التنبيهات ←
+                </Link>
+              </div>
+
+              {summary.recentAlerts.length === 0 ? (
+                <div className="empty-state">لا توجد تنبيهات حالية.</div>
+              ) : (
+                summary.recentAlerts.slice(0, 4).map((a) => {
+                  const isHigh = a.priority === 'HIGH' || a.priority === 'CRITICAL';
+                  return (
+                    <div key={a.id} className="feed-item">
+                      <div
+                        className="feed-icon-circle"
+                        style={{
+                          background: isHigh ? '#FDEAEA' : '#FEF3E2',
+                          color: isHigh ? '#D9383A' : '#D97706',
+                        }}
+                      >
+                        <AlertTriangle size={16} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{a.title}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                          {a.farm.name} · {a.status === 'UNREAD' ? 'غير مقروء' : 'تم الاطلاع'}
+                        </div>
+                      </div>
+                      <PriorityBadge priority={a.priority} />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* ====================================================================
+              5. VISUAL CITRUS DISEASE ATLAS RIGHT ON THE DASHBOARD!
+             ==================================================================== */}
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <div className="card-title">
+                  <Eye size={19} color="#1B8244" />
+                  الأطلس البصري لأمراض وأعراض أشجار الليمون (انقر على أي صورة للمعاينة المكبّرة)
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>
+                  دليل ميداني معبّر يربط كل مرض بصورته الواقعية، أسبابه، ونقطة التحقق الميداني مع عدّاد الرصد الحي من مزارعك
+                </div>
+              </div>
+              <Link to="/inspections" className="btn btn-primary btn-sm">
+                <ClipboardPlus size={15} /> تسجيل ملاحظة ميدانية
+              </Link>
+            </div>
+
+            <div className="disease-atlas-grid">
+              {summary.diseaseAtlas.map((item) => (
+                <div
+                  key={item.code}
+                  className="disease-card"
+                  onClick={() => setLightboxItem(item)}
+                >
+                  <div className="disease-card-img-wrap">
+                    <img src={item.imageUrl} alt={item.label} />
+                    <div className="disease-card-overlay-badge">
+                      <PriorityBadge priority={item.severityLevel} />
+                    </div>
+                    <div className="disease-card-count">
+                      مرصود: {item.observedCount ?? 0}
+                    </div>
+                  </div>
+                  <div className="disease-card-body">
+                    <div className="disease-card-title">{item.label}</div>
+                    <div style={{ fontSize: 11, color: '#0E8B69', fontWeight: 700 }} dir="ltr">
+                      {item.scientificName}
+                    </div>
+                    <div className="disease-card-sub">
+                      {item.fieldCheckHint.slice(0, 78)}...
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Latest Cases Summary Table */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title">أحدث الحالات الزراعية ومهام المتابعة (مباشرة من PostgreSQL)</div>
+              <Link to="/cases" className="btn btn-secondary btn-sm">
+                إدارة جميع الحالات <ArrowLeft size={14} />
+              </Link>
+            </div>
+            {summary.recentCases.length === 0 ? (
+              <div className="empty-state">لا توجد حالات مسجلة ضمن هذا النطاق بعد.</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الحالة والملاحظة</th>
+                      <th>الشجرة / المربع</th>
+                      <th>الأولوية</th>
+                      <th>حالة المتابعة</th>
+                      <th>المهام / المراجعات</th>
+                      <th>التاريخ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.recentCases.slice(0, 6).map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <img
+                              src={matchDiseaseImage(
+                                `${c.title} ${c.inspection?.observationText || ''}`,
+                                c.inspection?.symptoms || [],
+                              )}
+                              alt={c.title}
+                              style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                            />
+                            <div>
+                              <strong>{c.caseCode}</strong> — {c.title}
+                              {c.inspection && (
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                  {c.inspection.observationText.slice(0, 75)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{c.tree?.treeCode || 'المنطقة'}</strong>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {c.zone.code} · {c.farm.name}
+                          </div>
+                        </td>
+                        <td><PriorityBadge priority={c.priority} /></td>
+                        <td>
+                          <span className={`badge ${c.followUpStatus === 'CLOSED' ? 'badge-success' : 'badge-warning'}`}>
+                            {c.followUpStatus === 'CLOSED' ? 'مغلقة (سجل محفوظ)' : 'نشطة / قيد المتابعة'}
+                          </span>
+                        </td>
+                        <td>{c.tasks.length} مهمة · {c.followUps.length} مراجعة</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>{formatDateAr(c.openedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
       )}
+
+      <DiseaseLightbox
+        item={lightboxItem}
+        onClose={() => setLightboxItem(null)}
+        onUseSymptom={
+          isSupervisor || isAdmin
+            ? (item) => navigate(`/inspections?symptom=${encodeURIComponent(item.label)}`)
+            : undefined
+        }
+      />
     </div>
   );
 };

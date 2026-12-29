@@ -11,6 +11,7 @@
 | **الاختبار الحي عبر الوكيل `Nginx -> NestJS -> PostgreSQL`** | `node scripts/verify-api.mjs` | 18 | ✅ **18/18 PASS** |
 | **اختبار استمرارية قاعدة البيانات بعد إعادة تشغيل الخادم وإغلاق الحالة** | `scripts/verify-persistence.ps1` (`docker compose restart backend`) | 5 | ✅ **5/5 PASS** |
 | **اختبار بناء TypeScript وإنتاج الحزم** | `backend: nest build` و`frontend: tsc && vite build` | 2 | ✅ **2/2 PASS** |
+| **الاختبار الحي للواجهات المُعاد تصميمها وأطلس الصور والتحليلات الحية** | `node scripts/verify-ui-and-analytics.mjs` | 22 | ✅ **22/22 PASS** |
 | **مجموعة اختبارات Postman الجاهزة للاستيراد** | `postman/AgroCommand_SE_Course.postman_collection.json` | 19 طلبًا | ✅ مهيّأة ومطابقة للنقاط المنفّذة |
 
 ## 2. جدول حالات الاختبار (النتائج المتوقعة مقابل الفعلية)
@@ -32,6 +33,7 @@
 | **TC-13** | الاستمرارية (11.4) | تنفيذ `docker compose restart backend` ثم إعادة قراءة `CASE-102-U22` بحساب المالك المخوّل | بقاء السجل كاملًا في `PostgreSQL` وإرجاع `200 OK` واستمرار حظر مالك الوادي (`403`) | استعاد الخادم صحته وبقيت `CASE-102-U22` و«اصفرار الأوراق» (`Tasks=1`, `FollowUps=1`) وبقي مالك الوادي ممنوعًا بـ`403` | ✅ ناجح |
 | **TC-14** | لوحة التحكم وإغلاق الحالة | إغلاق الحالة `CASE-102-U22` مع سبب موثّق ثم قراءة لوحة المالك | انخفاض `openCasesCount` بمقدار `1` مع بقاء `followUps` محفوظة | انخفض عدّاد الحالات المفتوحة (`2 -> 1`) وبقي `followUps.length === 1` متاحًا للمالك | ✅ ناجح |
 | **TC-15** | التقارير الحية | إصدار تقرير جديد عبر `POST /api/v1/reports` | `201 Created` بلقطة إحصائيات حية من `PostgreSQL` | صدر التقرير `RPT-3052` بلقطة فعلية من قاعدة البيانات | ✅ ناجح |
+| **TC-16** | الواجهة والصور والأطلس (`Web 1920-7/6`) | التحقق من مسارات SPA (`/`، `/zones`، `/inspections`، `/cases`) وجميع الصور الـ9 (`/images/*.jpg`, `agrocommand-logo.png`) وتحليلات `GET /dashboard/summary` و`GET /zones/:id` | `200 OK` لجميع الصور والـSPA وحساب مؤشرات الصحة وأطلس الأمراض حيًّا من `PostgreSQL` | نجحت جميع الفحوص `22/22`: `overallHealthPercent=84%`، منحنى 7 أيام، 6 صور أمراض عالية الدقة، وبيانات القطعة `SQ-03` | ✅ ناجح |
 
 ## 3. الأخطاء التي تم اكتشافها وتصحيحها أثناء التنفيذ والاختبار (Course Req 11.5)
 1. **تسمية مشروع Docker Compose في مسار عربي:** رفض `docker compose` العمل بدون اسم مشروع صريح (`project name must not be empty`) بسبب الأحرف العربية في اسم مجلد العمل؛ **التصحيح:** إضافة `name: agrocommand` في أعلى `docker-compose.yml`.

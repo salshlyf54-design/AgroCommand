@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ClipboardPlus, FolderPlus, Info, Search } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Check, ClipboardPlus, Eye, FolderPlus, Info, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
+import { DiseaseLightbox } from '../../shared/components/Charts';
 import { formatDateAr, PriorityBadge } from '../../shared/components/StatusBadge';
 import {
   FarmSummary,
   InspectionRecord,
+  matchDiseaseImage,
   METHOD_LABELS,
   PriorityLevel,
   SymptomGuideItem,
@@ -17,12 +19,14 @@ import {
 export const InspectionsPage: React.FC = () => {
   const { isAdmin, isSupervisor } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [farms, setFarms] = useState<FarmSummary[]>([]);
   const [zones, setZones] = useState<ZoneRecord[]>([]);
   const [trees, setTrees] = useState<TreeRecord[]>([]);
   const [inspections, setInspections] = useState<InspectionRecord[]>([]);
   const [symptomCatalog, setSymptomCatalog] = useState<SymptomGuideItem[]>([]);
+  const [lightboxItem, setLightboxItem] = useState<SymptomGuideItem | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,7 +39,7 @@ export const InspectionsPage: React.FC = () => {
   const [treeId, setTreeId] = useState('');
   const [observationText, setObservationText] = useState('');
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
-  const [severityEstimate, setSeverityEstimate] = useState<PriorityLevel>('MEDIUM');
+  const [severityEstimate, setSeverityEstimate] = useState<PriorityLevel>('HIGH');
   const [openCaseNow, setOpenCaseNow] = useState(false);
   const [caseTitle, setCaseTitle] = useState('');
   const [assignTaskNow, setAssignTaskNow] = useState(false);
@@ -55,7 +59,9 @@ export const InspectionsPage: React.FC = () => {
         api.get<ZoneRecord[]>('/zones'),
         api.get<TreeRecord[]>('/trees'),
         api.get<InspectionRecord[]>(
-          search.trim() ? `/inspections?search=${encodeURIComponent(search.trim())}` : '/inspections',
+          search.trim()
+            ? `/inspections?search=${encodeURIComponent(search.trim())}`
+            : '/inspections',
         ),
         api.get<SymptomGuideItem[]>('/inspections/symptoms-catalog'),
       ]);
@@ -65,18 +71,28 @@ export const InspectionsPage: React.FC = () => {
       setInspections(inspList);
       setSymptomCatalog(catalog);
 
+      const paramZone = searchParams.get('zoneId');
+      const paramSymptom = searchParams.get('symptom');
+
       if (!farmId && farmList.length > 0) {
-        const fId = farmList[0].id;
+        const matchedZone = paramZone ? zoneList.find((z) => z.id === paramZone) : null;
+        const fId = matchedZone ? matchedZone.farmId : farmList[0].id;
         setFarmId(fId);
         const fZones = zoneList.filter((z) => z.farmId === fId);
-        if (fZones.length > 0) {
-          setZoneId(fZones[0].id);
-          const zTrees = treeList.filter((t) => t.zoneId === fZones[0].id);
-          if (zTrees.length > 0) setTreeId(zTrees[0].id);
-        }
+        const targetZoneId = matchedZone ? matchedZone.id : fZones[0]?.id || '';
+        setZoneId(targetZoneId);
+        const zTrees = treeList.filter((t) => t.zoneId === targetZoneId);
+        if (zTrees.length > 0) setTreeId(zTrees[0].id);
+      }
+
+      if (paramSymptom && selectedSymptoms.length === 0) {
+        setSelectedSymptoms([paramSymptom]);
+        if (!observationText) setObservationText(paramSymptom);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذّر تحميل بيانات الملاحظات والفحوص.');
+      setError(
+        err instanceof ApiError ? err.message : 'تعذّر تحميل بيانات الملاحظات والفحوص.',
+      );
     } finally {
       setLoading(false);
     }
@@ -87,15 +103,20 @@ export const InspectionsPage: React.FC = () => {
   }, []);
 
   const filteredZones = zones.filter((z) => z.farmId === farmId);
-  const filteredTrees = trees.filter((t) => t.farmId === farmId && (!zoneId || t.zoneId === zoneId));
+  const filteredTrees = trees.filter(
+    (t) => t.farmId === farmId && (!zoneId || t.zoneId === zoneId),
+  );
 
-  const toggleSymptom = (label: string) => {
+  const toggleSymptom = (item: SymptomGuideItem) => {
     setSelectedSymptoms((prev) =>
-      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label],
+      prev.includes(item.label)
+        ? prev.filter((x) => x !== item.label)
+        : [...prev, item.label],
     );
     if (!observationText.trim()) {
-      setObservationText(label);
+      setObservationText(item.label);
     }
+    setSeverityEstimate(item.severityLevel);
   };
 
   const handleSubmitObservation = async (e: React.FormEvent) => {
@@ -130,7 +151,9 @@ export const InspectionsPage: React.FC = () => {
         const selectedTreeObj = trees.find((t) => t.id === treeId);
         const finalTitle =
           caseTitle.trim() ||
-          `${observationText.trim().slice(0, 60)}${selectedTreeObj ? ` — ${selectedTreeObj.treeCode}` : ''}`;
+          `${observationText.trim().slice(0, 60)}${
+            selectedTreeObj ? ` — ${selectedTreeObj.treeCode}` : ''
+          }`;
 
         const createdCase = await api.post<{ id: string; caseCode: string }>('/cases', {
           farmId,
@@ -188,7 +211,7 @@ export const InspectionsPage: React.FC = () => {
           <div className="card-header">
             <div className="card-title">
               <ClipboardPlus size={19} color="#1B8244" />
-              نموذج تسجيل ملاحظة ميدانية على شجرة ليمون (لا يشترط صورة أو تشخيص آلي)
+              نموذج تسجيل ملاحظة ميدانية على شجرة ليمون (بالدليل البصري للأمراض — لا يشترط رفع صورة)
             </div>
             <span className="badge badge-success">يُكمل FR-06 / FR-38 على الويب</span>
           </div>
@@ -273,30 +296,74 @@ export const InspectionsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="field">
-              <label>دليل الأعراض السريع للحمضيات (اختياري — لتوحيد التوصيف الميداني):</label>
-              <div className="chip-group">
-                {symptomCatalog.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    className={`chip${selectedSymptoms.includes(item.label) ? ' selected' : ''}`}
-                    onClick={() => toggleSymptom(item.label)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+            {/* Expressive Visual Symptom Selector Cards with High-Res Photos! */}
+            <div className="field" style={{ marginTop: 6 }}>
+              <label>اختر العَرَض أو المرض المرصود من الدليل البصري (اختياري — انقر للاختيار أو زر العين للتكبير):</label>
+              <div className="disease-atlas-grid" style={{ marginTop: 6 }}>
+                {symptomCatalog.map((item) => {
+                  const isSelected = selectedSymptoms.includes(item.label);
+                  return (
+                    <div
+                      key={item.code}
+                      className={`disease-card${isSelected ? ' selected' : ''}`}
+                      onClick={() => toggleSymptom(item)}
+                    >
+                      <div className="disease-card-img-wrap" style={{ height: 112 }}>
+                        <img src={item.imageUrl} alt={item.label} />
+                        <div className="disease-card-overlay-badge">
+                          {isSelected ? (
+                            <span className="badge badge-success">
+                              <Check size={12} /> محدد
+                            </span>
+                          ) : (
+                            <PriorityBadge priority={item.severityLevel} />
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{
+                            position: 'absolute',
+                            bottom: 6,
+                            left: 6,
+                            padding: '4px 7px',
+                            background: 'rgba(255,255,255,0.9)',
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLightboxItem(item);
+                          }}
+                          title="معاينة تفاصيل المرض"
+                        >
+                          <Eye size={13} />
+                        </button>
+                      </div>
+                      <div className="disease-card-body" style={{ padding: '9px 10px' }}>
+                        <div className="disease-card-title" style={{ fontSize: 13 }}>
+                          {item.label}
+                        </div>
+                        <div className="disease-card-sub" style={{ fontSize: 11 }}>
+                          {item.category}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {selectedGuideItems.length > 0 && (
-              <div className="alert alert-info" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Info size={16} /> إرشاد فحص ميداني (مرجع استرشادي فقط وليس وصفة علاجية ملزمة):
+              <div
+                className="alert alert-info"
+                style={{ flexDirection: 'column', alignItems: 'flex-start' }}
+              >
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Info size={16} /> إرشاد الفحص الميداني الموثّق (ليس وصفة علاجية ملزمة):
                 </div>
                 {selectedGuideItems.map((g) => (
-                  <div key={g.label} style={{ fontSize: 13 }}>
-                    <strong>{g.label}:</strong> {g.possibleCauses} — <em>نقطة التحقق:</em> {g.fieldCheckHint}
+                  <div key={g.code} style={{ fontSize: 13 }}>
+                    <strong>{g.label}:</strong> {g.possibleCauses} — <em>نقطة التحقق:</em>{' '}
+                    {g.fieldCheckHint}
                   </div>
                 ))}
               </div>
@@ -316,9 +383,9 @@ export const InspectionsPage: React.FC = () => {
 
             <div
               style={{
-                background: '#F7FBFA',
+                background: '#F6FAF8',
                 border: '1px solid var(--border)',
-                borderRadius: 10,
+                borderRadius: 12,
                 padding: 14,
                 marginBottom: 14,
               }}
@@ -381,7 +448,11 @@ export const InspectionsPage: React.FC = () => {
             </div>
 
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'جارٍ الحفظ...' : openCaseNow ? 'حفظ الملاحظة وفتح الحالة' : 'حفظ الملاحظة الميدانية'}
+              {submitting
+                ? 'جارٍ الحفظ...'
+                : openCaseNow
+                ? 'حفظ الملاحظة وفتح الحالة'
+                : 'حفظ الملاحظة الميدانية'}
             </button>
           </form>
         </div>
@@ -414,7 +485,7 @@ export const InspectionsPage: React.FC = () => {
             <table>
               <thead>
                 <tr>
-                  <th>الملاحظة والأعراض</th>
+                  <th>الدليل والملاحظة</th>
                   <th>المزرعة / المنطقة / الشجرة</th>
                   <th>طريقة الفحص</th>
                   <th>الأولوية</th>
@@ -423,51 +494,81 @@ export const InspectionsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {inspections.map((ins) => (
-                  <tr key={ins.id}>
-                    <td style={{ maxWidth: 340 }}>
-                      <strong>{ins.observationText}</strong>
-                      {ins.symptoms.length > 0 && (
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
-                          {ins.symptoms.map((s) => (
-                            <span key={s} className="badge badge-muted">{s}</span>
-                          ))}
+                {inspections.map((ins) => {
+                  const thumb = matchDiseaseImage(ins.observationText, ins.symptoms);
+                  return (
+                    <tr key={ins.id}>
+                      <td style={{ maxWidth: 360 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <img
+                            src={thumb}
+                            alt="مرجع العَرَض"
+                            style={{
+                              width: 46,
+                              height: 46,
+                              borderRadius: 10,
+                              objectFit: 'cover',
+                              flexShrink: 0,
+                              cursor: 'pointer',
+                              border: '1px solid #DCE7E1',
+                            }}
+                            onClick={() => {
+                              const match = symptomCatalog.find((c) => c.imageUrl === thumb);
+                              if (match) setLightboxItem(match);
+                            }}
+                          />
+                          <div>
+                            <strong>{ins.observationText}</strong>
+                            {ins.symptoms.length > 0 && (
+                              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
+                                {ins.symptoms.map((s) => (
+                                  <span key={s} className="badge badge-muted">{s}</span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <div><strong>{ins.tree?.treeCode || 'على مستوى المنطقة'}</strong></div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        {ins.zone.code} · {ins.farm.name}
-                      </div>
-                    </td>
-                    <td>{METHOD_LABELS[ins.method]}</td>
-                    <td>{ins.severityEstimate ? <PriorityBadge priority={ins.severityEstimate} /> : '—'}</td>
-                    <td>
-                      <div>{ins.inspector.fullName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{formatDateAr(ins.capturedAt)}</div>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <span className="badge badge-info">{ins._count?.cases ?? 0} حالة</span>
-                        {(isSupervisor || isAdmin) && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => navigate(`/cases?fromInspection=${ins.id}`)}
-                          >
-                            <FolderPlus size={14} /> فتح حالة
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <div><strong>{ins.tree?.treeCode || 'على مستوى المنطقة'}</strong></div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {ins.zone.code} · {ins.farm.name}
+                        </div>
+                      </td>
+                      <td>{METHOD_LABELS[ins.method]}</td>
+                      <td>{ins.severityEstimate ? <PriorityBadge priority={ins.severityEstimate} /> : '—'}</td>
+                      <td>
+                        <div>{ins.inspector.fullName}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{formatDateAr(ins.capturedAt)}</div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <span className="badge badge-info">{ins._count?.cases ?? 0} حالة</span>
+                          {(isSupervisor || isAdmin) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => navigate(`/cases?fromInspection=${ins.id}`)}
+                            >
+                              <FolderPlus size={14} /> فتح حالة
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      <DiseaseLightbox
+        item={lightboxItem}
+        onClose={() => setLightboxItem(null)}
+        onUseSymptom={isSupervisor || isAdmin ? (item) => toggleSymptom(item) : undefined}
+      />
     </div>
   );
 };

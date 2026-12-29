@@ -5,6 +5,7 @@ import { AppLayout } from '../shared/components/AppLayout';
 import { LoginPage } from '../features/auth/LoginPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { FarmsPage } from '../features/farms/FarmsPage';
+import { ZoneAnalysisPage } from '../features/zones/ZoneAnalysisPage';
 import { InspectionsPage } from '../features/inspections/InspectionsPage';
 import { CasesPage } from '../features/cases/CasesPage';
 import { TasksPage } from '../features/tasks/TasksPage';
@@ -17,7 +18,19 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; requireAdmin?: boole
 }) => {
   const { user, loading, isAdmin } = useAuth();
   if (loading) {
-    return <div className="login-page">جارٍ التحقق من الجلسة...</div>;
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          fontWeight: 700,
+          color: '#0F6A38',
+        }}
+      >
+        جارٍ التحقق من الجلسة...
+      </div>
+    );
   }
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -43,6 +56,8 @@ export const AppRouter: React.FC = () => {
         >
           <Route index element={<DashboardPage />} />
           <Route path="farms" element={<FarmsPage />} />
+          <Route path="zones" element={<ZoneAnalysisPage />} />
+          <Route path="zones/:zoneId" element={<ZoneAnalysisPage />} />
           <Route path="inspections" element={<InspectionsPage />} />
           <Route path="cases" element={<CasesPage />} />
           <Route path="tasks" element={<TasksPage />} />

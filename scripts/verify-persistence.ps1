@@ -1,4 +1,4 @@
-﻿param(
+param(
   [Parameter(Mandatory=$true)][string]$CaseId,
   [Parameter(Mandatory=$true)][string]$FarmId,
   [string]$BaseUrl = "http://localhost:3000/api/v1"

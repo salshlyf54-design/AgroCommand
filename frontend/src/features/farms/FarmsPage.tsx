@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Search, Trash2, Edit3, Eye } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Plus, Search, Trash2, Edit3, Eye, MapPin } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
 import { Modal } from '../../shared/components/Modal';
@@ -391,6 +392,7 @@ export const FarmsPage: React.FC = () => {
                   <th>نوع التربة</th>
                   <th>الأشجار</th>
                   <th>الفحوص</th>
+                  <th>التحليل والخريطة</th>
                 </tr>
               </thead>
               <tbody>
@@ -403,6 +405,11 @@ export const FarmsPage: React.FC = () => {
                     <td>{z.soilType || '—'}</td>
                     <td>{z._count?.trees ?? 0}</td>
                     <td>{z._count?.inspections ?? 0}</td>
+                    <td>
+                      <Link to={`/zones/${z.id}`} className="btn btn-secondary btn-sm">
+                        <MapPin size={14} /> تحليل القطعة
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
