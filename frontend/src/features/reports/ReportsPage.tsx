@@ -1,18 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Bell, Check, Download, Eye, FilePlus, Printer, Share2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  Download,
+  Eye,
+  FilePlus,
+  FileSpreadsheet,
+  Mail,
+  Printer,
+  Send,
+  Share2,
+} from 'lucide-react';
 import { api, ApiError } from '../../services/api';
 import { Modal } from '../../shared/components/Modal';
 import { formatDateAr, PriorityBadge } from '../../shared/components/StatusBadge';
-import { AlertRecord, FarmSummary, ReportRecord } from '../../types/domain';
+import { AlertRecord, EmailNotificationRecord, FarmSummary, ReportRecord } from '../../types/domain';
+
+const EMAIL_EVENT_LABELS: Record<string, string> = {
+  CASE_OPENED: 'فتح حالة جديدة',
+  TASK_ASSIGNED: 'إسناد مهمة متابعة',
+  ALERT_ESCALATED: 'تصعيد تنبيه عاجل',
+  REPORT_SHARED: 'مشاركة تقرير موثّق',
+  TEST_EMAIL: 'بريد تجريبي',
+};
 
 export const ReportsPage: React.FC = () => {
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
+  const [emails, setEmails] = useState<EmailNotificationRecord[]>([]);
   const [farms, setFarms] = useState<FarmSummary[]>([]);
   const [selectedReport, setSelectedReport] = useState<ReportRecord | null>(null);
+  const [selectedEmail, setSelectedEmail] = useState<EmailNotificationRecord | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [reportForm, setReportForm] = useState({ farmId: '', title: '' });
   const [loading, setLoading] = useState(true);
+  const [sendingTestMail, setSendingTestMail] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -20,13 +43,15 @@ export const ReportsPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const [repList, alertList, farmList] = await Promise.all([
+      const [repList, alertList, emailList, farmList] = await Promise.all([
         api.get<ReportRecord[]>('/reports'),
         api.get<AlertRecord[]>('/reports/alerts/list'),
+        api.get<EmailNotificationRecord[]>('/reports/emails/list'),
         api.get<FarmSummary[]>('/farms'),
       ]);
       setReports(repList);
       setAlerts(alertList);
+      setEmails(emailList);
       setFarms(farmList);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'تعذّر تحميل التقارير والتنبيهات.');
@@ -88,6 +113,38 @@ export const ReportsPage: React.FC = () => {
       setSuccess(`تم تنزيل ملف البيانات ${res.filename} (CSV متوافق مع Excel العربي).`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'تعذّر تصدير CSV.');
+    }
+  };
+
+  const handleExportXlsx = async (report: ReportRecord) => {
+    try {
+      const blob = await api.downloadBlob(`/reports/${report.id}/export/xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${report.reportCode}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setSuccess(`تم تنزيل مصنّف Excel الأصلي ${report.reportCode}.xlsx (3 أوراق عمل عربية RTL).`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تعذّر تصدير Excel (.xlsx).');
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    setSendingTestMail(true);
+    setError('');
+    setSuccess('');
+    try {
+      const sent = await api.post<EmailNotificationRecord>('/reports/emails/test', {
+        farmId: farms[0]?.id,
+      });
+      setSuccess(`تم إرسال وتوثيق الإشعار البريدي إلى ${sent.recipientEmail} بنجاح.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تعذّر إرسال البريد التجريبي.');
+    } finally {
+      setSendingTestMail(false);
     }
   };
 
@@ -210,6 +267,9 @@ ${casesRows ? `<h3>ملخص الحالات الزراعية في هذه النس
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => handlePrintPdf(r)}>
                           <Printer size={14} /> PDF
                         </button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => handleExportXlsx(r)}>
+                          <FileSpreadsheet size={14} /> Excel
+                        </button>
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExportCsv(r)}>
                           <Download size={14} /> CSV
                         </button>
@@ -298,6 +358,106 @@ ${casesRows ? `<h3>ملخص الحالات الزراعية في هذه النس
           </div>
         )}
       </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="card-title">
+            <Mail size={18} color="#1B8244" />
+            صندوق إشعارات البريد الإلكتروني ({emails.length})
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={sendingTestMail}
+            onClick={handleSendTestEmail}
+          >
+            <Send size={14} /> {sendingTestMail ? 'جارٍ الإرسال...' : 'إرسال بريد تجريبي الآن'}
+          </button>
+        </div>
+        {emails.length === 0 ? (
+          <div className="empty-state">
+            تُرسل الإشعارات البريدية تلقائيًا عند فتح حالة أو إسناد مهمة أو تصعيد تنبيه أو مشاركة تقرير. يمكنك الضغط على «إرسال بريد تجريبي الآن» للتجربة الفورية.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>المستلم</th>
+                  <th>موضوع البريد</th>
+                  <th>الحدث</th>
+                  <th>حالة التسليم</th>
+                  <th>التوقيت</th>
+                  <th>معاينة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {emails.map((em) => (
+                  <tr key={em.id}>
+                    <td>
+                      <strong>{em.recipientName || em.recipientEmail}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{em.recipientEmail}</div>
+                    </td>
+                    <td>{em.subject}</td>
+                    <td>
+                      <span className="badge badge-info">
+                        {EMAIL_EVENT_LABELS[em.eventType] || em.eventType}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge ${em.status === 'FAILED' ? 'badge-danger' : 'badge-success'}`}>
+                        {em.status === 'SENT_SMTP'
+                          ? 'مُرسل عبر SMTP'
+                          : em.status === 'SIMULATED_OUTBOX'
+                          ? 'محفوظ في صندوق البريد'
+                          : em.status}
+                      </span>
+                    </td>
+                    <td>{formatDateAr(em.sentAt || em.createdAt)}</td>
+                    <td>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedEmail(em)}>
+                        <Eye size={14} /> عرض الرسالة
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(selectedEmail)}
+        title={selectedEmail ? selectedEmail.subject : ''}
+        onClose={() => setSelectedEmail(null)}
+      >
+        {selectedEmail && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+              <strong>إلى:</strong> {selectedEmail.recipientName ? `${selectedEmail.recipientName} <${selectedEmail.recipientEmail}>` : selectedEmail.recipientEmail}
+              {' · '}
+              <strong>الحدث:</strong> {EMAIL_EVENT_LABELS[selectedEmail.eventType] || selectedEmail.eventType}
+            </div>
+            <div
+              style={{
+                padding: 14,
+                background: '#F7FBFA',
+                border: '1px solid #DCE8E1',
+                borderRadius: 10,
+                whiteSpace: 'pre-line',
+                lineHeight: 1.8,
+                fontSize: 14,
+              }}
+            >
+              {selectedEmail.bodyText}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              معرّف الرسالة: <code>{selectedEmail.providerMessageId || selectedEmail.id}</code>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={createOpen} title="إصدار تقرير جديد محفوظ في قاعدة البيانات" onClose={() => setCreateOpen(false)}>
         <form onSubmit={handleGenerateReport}>

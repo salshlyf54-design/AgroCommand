@@ -1,4 +1,4 @@
-import { IsDateString, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsDateString, IsEmail, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
 export class CreateReportDto {
   @IsUUID('4', { message: 'معرّف المزرعة غير صالح.' })
@@ -20,4 +20,24 @@ export class CreateReportDto {
   @IsOptional()
   @IsDateString()
   periodEnd?: string;
+}
+
+export class SendTestEmailDto {
+  @IsOptional()
+  @IsUUID('4')
+  farmId?: string;
+
+  @IsOptional()
+  @IsEmail({}, { message: 'البريد الإلكتروني غير صالح.' })
+  recipientEmail?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  subject?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  bodyText?: string;
 }

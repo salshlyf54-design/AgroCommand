@@ -336,6 +336,21 @@ export interface ReportRecord {
   snapshotJson: Record<string, any>;
 }
 
+export interface EmailNotificationRecord {
+  id: string;
+  recipientEmail: string;
+  recipientName: string | null;
+  subject: string;
+  bodyText: string;
+  eventType: string;
+  status: 'QUEUED' | 'SENT_SMTP' | 'SIMULATED_OUTBOX' | 'FAILED';
+  providerMessageId: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  farm?: { id: string; name: string } | null;
+  triggeredBy?: { id: string; fullName: string } | null;
+}
+
 export interface SensorReadingItem {
   id: string;
   farmId: string;

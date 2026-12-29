@@ -3,6 +3,7 @@ import { CaseFollowUpStatus, FarmRole, TaskStatus } from '@prisma/client';
 import { FarmAccessService } from '../../../common/guards/farm-access.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { MailService } from '../../../infrastructure/mail/mail.service';
 import { CreateFarmOperationDto, CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
 import { TasksRepository } from '../infrastructure/tasks.repository';
 
@@ -12,6 +13,7 @@ export class TasksService {
     private readonly tasksRepo: TasksRepository,
     private readonly farmAccess: FarmAccessService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   async findAll(
@@ -73,6 +75,20 @@ export class TasksService {
       resourceId: task.id,
       details: { taskCode: task.taskCode, caseId: farmCase.id, dueDate: dto.dueDate },
     });
+
+    if (task.assignee?.email) {
+      await this.mail.send({
+        farmId: farmCase.farmId,
+        triggeredById: user.id,
+        recipientEmail: task.assignee.email,
+        recipientName: task.assignee.fullName,
+        subject: `إسناد مهمة متابعة ميدانية: ${task.title} (${task.taskCode})`,
+        bodyText: `تم إسناد المهمة الميدانية ${task.taskCode} المرتبطة بالحالة ${farmCase.caseCode}.\nالموعد المستهدف: ${new Date(dto.dueDate).toLocaleDateString('ar-YE')}\nالتعليمات: ${dto.instructions?.trim() || 'يرجى متابعة الشجرة وتوثيق النتيجة.'}`,
+        eventType: 'TASK_ASSIGNED',
+        resourceType: 'FieldTask',
+        resourceId: task.id,
+      });
+    }
 
     return task;
   }

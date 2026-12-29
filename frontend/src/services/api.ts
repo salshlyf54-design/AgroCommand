@@ -77,6 +77,19 @@ async function uploadForm<T>(path: string, formData: FormData): Promise<T> {
   return data as T;
 }
 
+async function downloadBlob(path: string): Promise<Blob> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(`${API_BASE}${path}`, { method: 'GET', headers });
+  if (!response.ok) {
+    throw new ApiError(`تعذّر تنزيل الملف (رمز ${response.status}).`, response.status);
+  }
+  return response.blob();
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
@@ -85,4 +98,5 @@ export const api = {
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
   upload: <T>(path: string, formData: FormData) => uploadForm<T>(path, formData),
+  downloadBlob: (path: string) => downloadBlob(path),
 };

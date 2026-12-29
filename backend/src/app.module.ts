@@ -5,6 +5,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { FarmAccessModule } from './common/guards/farm-access.service';
 import { HealthController } from './health.controller';
 import { AuditModule } from './infrastructure/audit/audit.module';
+import { MailModule } from './infrastructure/mail/mail.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -25,6 +26,7 @@ import { ZonesModule } from './modules/zones/zones.module';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AuditModule,
+    MailModule,
     FarmAccessModule,
     AuthModule,
     UsersModule,

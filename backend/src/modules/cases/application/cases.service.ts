@@ -11,6 +11,7 @@ import {
 import { FarmAccessService } from '../../../common/guards/farm-access.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { MailService } from '../../../infrastructure/mail/mail.service';
 import {
   CloseCaseDto,
   CreateCaseDto,
@@ -29,6 +30,7 @@ export class CasesService {
     private readonly casesRepo: CasesRepository,
     private readonly farmAccess: FarmAccessService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   async findAll(
@@ -119,6 +121,16 @@ export class CasesService {
       resourceType: 'AgriculturalCase',
       resourceId: created.id,
       details: { caseCode: created.caseCode, inspectionId: created.inspectionId },
+    });
+
+    await this.mail.notifyFarmOwner({
+      farmId: dto.farmId,
+      triggeredById: user.id,
+      subject: `فتح حالة زراعية جديدة: ${created.title} (${created.caseCode})`,
+      bodyText: `تم فتح الحالة الزراعية ${created.caseCode} بعنوان "${created.title}" بدرجة أولوية ${created.priority}.\nالتفاصيل: ${created.description || 'استنادًا إلى ملاحظة ميدانية مسجّلة.'}\nيمكنك مراجعة الحالة والمتابعة فورًا من لوحة المالك في AgroCommand.`,
+      eventType: 'CASE_OPENED',
+      resourceType: 'AgriculturalCase',
+      resourceId: created.id,
     });
 
     return created;

@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { securityHeadersMiddleware } from '../src/common/middleware/security-headers.middleware';
 
 jest.setTimeout(30000);
 
@@ -26,6 +27,8 @@ describe('AgroCommand End-to-End Integration & Security Suite', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.getHttpAdapter().getInstance().disable('x-powered-by');
+    app.use(securityHeadersMiddleware);
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(
       new ValidationPipe({
@@ -288,6 +291,88 @@ describe('AgroCommand End-to-End Integration & Security Suite', () => {
         .delete(`/api/v1/inspections/${createdInspectionId}`)
         .set('Authorization', `Bearer ${supervisorNorthToken}`)
         .expect(200);
+    });
+  });
+
+  describe('4. Section 18.2 Bonus Controls: OWASP Headers, Rate Limit (429), Email Notifications & Native Excel (.xlsx)', () => {
+    it('Attaches OWASP security headers and removes X-Powered-By', async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+      expect(res.headers['x-powered-by']).toBeUndefined();
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['x-frame-options']).toBe('DENY');
+      expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+      expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    });
+
+    it('Sends & persists email notifications (outbox/SMTP) scoped by farm and exports native .xlsx Excel workbook', async () => {
+      const sent = await request(app.getHttpServer())
+        .post('/api/v1/reports/emails/test')
+        .set('Authorization', `Bearer ${ownerNorthToken}`)
+        .send({ farmId: northFarmId, subject: 'اختبار بريد AgroCommand' })
+        .expect(201);
+
+      expect(sent.body.recipientEmail).toBe('owner.north@agrocommand.local');
+      expect(['SENT_SMTP', 'SIMULATED_OUTBOX']).toContain(sent.body.status);
+
+      const listRes = await request(app.getHttpServer())
+        .get(`/api/v1/reports/emails/list?farmId=${northFarmId}`)
+        .set('Authorization', `Bearer ${ownerNorthToken}`)
+        .expect(200);
+
+      expect(Array.isArray(listRes.body)).toBe(true);
+      expect(listRes.body.length).toBeGreaterThanOrEqual(1);
+
+      // Valley owner blocked from NorthFarm email logs (403)
+      await request(app.getHttpServer())
+        .get(`/api/v1/reports/emails/list?farmId=${northFarmId}`)
+        .set('Authorization', `Bearer ${ownerValleyToken}`)
+        .expect(403);
+
+      // Export native multi-sheet .xlsx workbook for an existing NorthFarm report
+      const reps = await request(app.getHttpServer())
+        .get(`/api/v1/reports?farmId=${northFarmId}`)
+        .set('Authorization', `Bearer ${ownerNorthToken}`)
+        .expect(200);
+
+      expect(reps.body.length).toBeGreaterThan(0);
+      const reportId = reps.body[0].id as string;
+
+      const xlsxRes = await request(app.getHttpServer())
+        .get(`/api/v1/reports/${reportId}/export/xlsx`)
+        .set('Authorization', `Bearer ${ownerNorthToken}`)
+        .buffer(true)
+        .parse((res, cb) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+
+      expect(xlsxRes.headers['content-type']).toContain(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      expect((xlsxRes.body as Buffer)[0]).toBe(0x50); // 'P'
+      expect((xlsxRes.body as Buffer)[1]).toBe(0x4b); // 'K'
+    });
+
+    it('Enforces brute-force rate limiting (429 Too Many Requests) on POST /api/v1/auth/login', async () => {
+      const targetEmail = `ratelimit.test.${Date.now()}@agrocommand.local`;
+      const maxAttempts = Number(process.env.AUTH_RATE_LIMIT_MAX || 12);
+
+      for (let i = 0; i < maxAttempts; i++) {
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ email: targetEmail, password: 'WrongPassword!123' })
+          .expect(401);
+      }
+
+      const blocked = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: targetEmail, password: 'WrongPassword!123' })
+        .expect(429);
+
+      expect(blocked.headers['retry-after']).toBeDefined();
+      expect(blocked.headers['x-ratelimit-remaining']).toBe('0');
     });
   });
 });

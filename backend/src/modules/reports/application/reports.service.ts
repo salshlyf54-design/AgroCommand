@@ -3,8 +3,10 @@ import { AlertStatus, CaseFollowUpStatus, FarmRole, TaskStatus } from '@prisma/c
 import { FarmAccessService } from '../../../common/guards/farm-access.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { MailService } from '../../../infrastructure/mail/mail.service';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
-import { CreateReportDto } from './dto/report.dto';
+import { buildXlsxWorkbook } from '../domain/xlsx-builder';
+import { CreateReportDto, SendTestEmailDto } from './dto/report.dto';
 
 @Injectable()
 export class ReportsService {
@@ -12,6 +14,7 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly farmAccess: FarmAccessService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   async findAll(user: AuthenticatedUser, farmId?: string) {
@@ -240,6 +243,16 @@ export class ReportsService {
       resourceId: id,
     });
 
+    await this.mail.notifyFarmOwner({
+      farmId: alert.farmId,
+      triggeredById: user.id,
+      subject: `تصعيد تنبيه عاجل: ${alert.title}`,
+      bodyText: `تم تصعيد التنبيه "${alert.title}" إلى أولوية متابعة عاجلة بواسطة ${user.fullName}.\nالسبب: ${alert.reason}\nيرجى الاطلاع واتخاذ الإجراء اللازم من لوحة المالك في AgroCommand.`,
+      eventType: 'ALERT_ESCALATED',
+      resourceType: 'Alert',
+      resourceId: id,
+    });
+
     return updated;
   }
 
@@ -323,7 +336,140 @@ export class ReportsService {
       details: { reportCode: report.reportCode, sharedCount: updated.sharedCount },
     });
 
+    await this.mail.notifyFarmOwner({
+      farmId: report.farmId,
+      triggeredById: user.id,
+      subject: `مشاركة التقرير الزراعي ${report.reportCode}: ${report.title}`,
+      bodyText: `قام ${user.fullName} بمشاركة النسخة الثابتة من التقرير ${report.reportCode} (الإصدار v${report.version}) لمزرعة ${report.farm.name}.\nيمكنك معاينته أو تنزيله بصيغة Excel (.xlsx) أو CSV أو PDF من صفحة التقارير.`,
+      eventType: 'REPORT_SHARED',
+      resourceType: 'Report',
+      resourceId: report.id,
+    });
+
     return updated;
+  }
+
+  async exportXlsx(id: string, user: AuthenticatedUser) {
+    const report = await this.findOne(id, user);
+    const snap = (report.snapshotJson || {}) as Record<string, any>;
+    const casesList = Array.isArray(snap.casesSummary) ? snap.casesSummary : [];
+    const obsList = Array.isArray(snap.recentObservations) ? snap.recentObservations : [];
+
+    const buffer = buildXlsxWorkbook([
+      {
+        name: 'ملخص التقرير',
+        headers: [
+          'رقم التقرير',
+          'الإصدار',
+          'العنوان',
+          'المزرعة',
+          'الموقع',
+          'تاريخ الإصدار',
+          'إجمالي الأشجار',
+          'الأشجار المفحوصة',
+          'تغطية الفحص %',
+          'الحالات المفتوحة',
+          'الحالات المغلقة',
+          'المهام المكتملة',
+        ],
+        rows: [
+          [
+            report.reportCode,
+            report.version,
+            report.title,
+            report.farm.name,
+            report.farm.location,
+            report.createdAt.toISOString().slice(0, 10),
+            Number(snap.totalTrees ?? 0),
+            Number(snap.inspectedTrees ?? 0),
+            Number(snap.coveragePercent ?? 0),
+            Number(snap.openCases ?? 0),
+            Number(snap.closedCases ?? 0),
+            Number(snap.completedTasks ?? 0),
+          ],
+        ],
+      },
+      {
+        name: 'الحالات الزراعية',
+        headers: ['رمز الحالة', 'العنوان', 'الشجرة', 'الأولوية', 'حالة المتابعة', 'التوصيات', 'المراجعات', 'سبب الإغلاق'],
+        rows: casesList.map((c: any) => [
+          c.caseCode,
+          c.title,
+          c.treeCode ?? 'القطاع',
+          c.priority,
+          c.followUpStatus,
+          Number(c.recommendationsCount ?? 0),
+          Number(c.followUpsCount ?? 0),
+          c.closeReason ?? '',
+        ]),
+      },
+      {
+        name: 'أحدث الملاحظات',
+        headers: ['القطاع', 'الشجرة', 'نص الملاحظة', 'المشرف', 'تاريخ التسجيل'],
+        rows: obsList.map((o: any) => [
+          o.zoneCode ?? '',
+          o.treeCode ?? 'القطاع',
+          o.observationText ?? '',
+          o.inspector ?? '',
+          o.capturedAt ? String(o.capturedAt).slice(0, 16) : '',
+        ]),
+      },
+    ]);
+
+    await this.audit.log({
+      actorId: user.id,
+      farmId: report.farmId,
+      action: 'EXPORT_REPORT_XLSX',
+      resourceType: 'Report',
+      resourceId: report.id,
+      details: { reportCode: report.reportCode, bytes: buffer.length },
+    });
+
+    return {
+      filename: `${report.reportCode}.xlsx`,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer,
+    };
+  }
+
+  async listEmailNotifications(user: AuthenticatedUser, farmId?: string) {
+    if (farmId) {
+      await this.farmAccess.assertFarmAccess(user, farmId);
+    }
+    const farmIds = farmId ? [farmId] : await this.farmAccess.getAuthorizedFarmIds(user);
+    return this.prisma.emailNotification.findMany({
+      where:
+        farmIds !== null
+          ? {
+              OR: [{ farmId: { in: farmIds } }, { recipientEmail: user.email.toLowerCase() }],
+            }
+          : {},
+      include: {
+        farm: { select: { id: true, name: true } },
+        triggeredBy: { select: { id: true, fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+    });
+  }
+
+  async sendTestEmail(dto: SendTestEmailDto, user: AuthenticatedUser) {
+    if (dto.farmId) {
+      await this.farmAccess.assertFarmAccess(user, dto.farmId);
+    }
+    return this.mail.send({
+      farmId: dto.farmId ?? null,
+      triggeredById: user.id,
+      recipientEmail: dto.recipientEmail || user.email,
+      recipientName: user.fullName,
+      subject: dto.subject || 'إشعار بريدي تجريبي من نظام AgroCommand',
+      bodyText:
+        dto.bodyText ||
+        `تم اختبار خدمة الإشعارات البريدية في منصة AgroCommand بنجاح بواسطة ${user.fullName}. تدعم الخدمة الإرسال عبر SMTP الحقيقي مع التوثيق التلقائي في صندوق الإشعارات المحلي وقاعدة PostgreSQL.`,
+      eventType: 'TEST_EMAIL',
+      resourceType: 'System',
+      resourceId: user.id,
+    });
   }
 
   async listAuditLogs(user: AuthenticatedUser, farmId?: string) {

@@ -1502,6 +1502,45 @@ async function main() {
     });
   }
 
+  // Ensure initial email notifications exist once (Sec. 18.2 Bonus Outbox)
+  const existingEmailCount = await prisma.emailNotification.count({
+    where: { farmId: northFarm.id },
+  });
+  if (existingEmailCount === 0) {
+    await prisma.emailNotification.createMany({
+      data: [
+        {
+          farmId: northFarm.id,
+          triggeredById: supervisorNorth.id,
+          recipientEmail: ownerNorth.email,
+          recipientName: ownerNorth.fullName,
+          subject: 'فتح حالة زراعية جديدة: اصفرار الأوراق على الشجرة TREE-027 (SQ-07)',
+          bodyText:
+            'تم فتح حالة زراعية جديدة استنادًا إلى ملاحظة المشرف النصية «اصفرار الأوراق» في القطاع الجنوبي الغربي SQ-07 وإسناد مهمة متابعة ميدانية بموعد محدد.',
+          eventType: 'CASE_OPENED',
+          resourceType: 'AgriculturalCase',
+          status: 'SIMULATED_OUTBOX',
+          providerMessageId: 'outbox-seed-001',
+          sentAt: daysAgo(1, 9),
+        },
+        {
+          farmId: northFarm.id,
+          triggeredById: supervisorNorth.id,
+          recipientEmail: ownerNorth.email,
+          recipientName: ownerNorth.fullName,
+          subject: 'مشاركة التقرير الزراعي الشهري الموثّق لمزرعة الليمون الشمالية',
+          bodyText:
+            'تم إصدار ومشاركة النسخة الثابتة من التقرير الزراعي الشهري لمزرعة الليمون الشمالية. يمكنك تنزيله مباشرة بصيغة Excel (.xlsx) أو CSV أو طباعته بصيغة PDF عربي من لوحة التقارير.',
+          eventType: 'REPORT_SHARED',
+          resourceType: 'Report',
+          status: 'SIMULATED_OUTBOX',
+          providerMessageId: 'outbox-seed-002',
+          sentAt: daysAgo(0, 8),
+        },
+      ],
+    });
+  }
+
   // Ensure initial audit log exists once
   const existingAudit = await prisma.auditLog.findFirst({
     where: { action: 'SEED_DEFAULT_DATA_V3' },

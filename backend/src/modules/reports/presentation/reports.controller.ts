@@ -7,12 +7,14 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
-import { CreateReportDto } from '../application/dto/report.dto';
+import { CreateReportDto, SendTestEmailDto } from '../application/dto/report.dto';
 import { ReportsService } from '../application/reports.service';
 
 @Controller('reports')
@@ -50,6 +52,34 @@ export class ReportsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.reportsService.exportCsv(id, user);
+  }
+
+  @Get(':id/export/xlsx')
+  async exportXlsx(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ) {
+    const file = await this.reportsService.exportXlsx(id, user);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.send(file.buffer);
+  }
+
+  @Get('emails/list')
+  listEmails(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('farmId') farmId?: string,
+  ) {
+    return this.reportsService.listEmailNotifications(user, farmId);
+  }
+
+  @Post('emails/test')
+  sendTestEmail(
+    @Body() dto: SendTestEmailDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.sendTestEmail(dto, user);
   }
 
   @Post(':id/share')

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { LoginRateLimitGuard } from '../../common/guards/rate-limit.guard';
 import { AuthController } from './presentation/auth.controller';
 import { AuthService } from './application/auth.service';
 import { JwtStrategy } from './infrastructure/jwt.strategy';
@@ -20,7 +21,7 @@ import { JwtStrategy } from './infrastructure/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService, JwtModule],
+  providers: [AuthService, JwtStrategy, LoginRateLimitGuard],
+  exports: [AuthService, JwtModule, LoginRateLimitGuard],
 })
 export class AuthModule {}

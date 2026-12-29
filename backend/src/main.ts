@@ -5,10 +5,15 @@ import * as express from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AppModule } from './app.module';
+import { securityHeadersMiddleware } from './common/middleware/security-headers.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+
+  // Additional Security Controls (Sec. 18.2): hide Express fingerprint & apply OWASP headers
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
+  app.use(securityHeadersMiddleware);
 
   const uploadsDir = path.join(process.cwd(), 'uploads', 'inspections');
   fs.mkdirSync(uploadsDir, { recursive: true });
