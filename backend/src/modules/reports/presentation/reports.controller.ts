@@ -36,6 +36,30 @@ export class ReportsController {
     return this.reportsService.acknowledgeAlert(id, user);
   }
 
+  @Patch('alerts/:id/escalate')
+  escalateAlert(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.escalateAlert(id, user);
+  }
+
+  @Get(':id/export/csv')
+  exportCsv(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.exportCsv(id, user);
+  }
+
+  @Post(':id/share')
+  shareReport(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.markShared(id, user);
+  }
+
   @Get('audit-logs/list')
   listAuditLogs(
     @CurrentUser() user: AuthenticatedUser,

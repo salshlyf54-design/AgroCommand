@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="agBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0C3220"/>
+      <stop offset="100%" stop-color="#19663B"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="20" fill="url(#agBg)"/>
+  <circle cx="520" cy="85" r="110" fill="#27A85E" fill-opacity="0.18"/>
+  <circle cx="110" cy="290" r="120" fill="#FFE166" fill-opacity="0.1"/>
+  <!-- Open Knowledge Book -->
+  <g transform="translate(170,130)">
+    <path d="M0 24 Q70 0 140 24 L140 165 Q70 142 0 165 Z" fill="#F4FAF6"/>
+    <path d="M140 24 Q210 0 280 24 L280 165 Q210 142 140 165 Z" fill="#E3F1E8"/>
+    <line x1="140" y1="24" x2="140" y2="165" stroke="#1B8244" stroke-width="3"/>
+    <!-- Left page lines -->
+    <rect x="24" y="48" width="88" height="8" rx="4" fill="#1B8244" fill-opacity="0.7"/>
+    <rect x="24" y="68" width="96" height="6" rx="3" fill="#5A7566" fill-opacity="0.45"/>
+    <rect x="24" y="84" width="82" height="6" rx="3" fill="#5A7566" fill-opacity="0.45"/>
+    <rect x="24" y="100" width="90" height="6" rx="3" fill="#5A7566" fill-opacity="0.45"/>
+    <!-- Right page citrus leaf emblem -->
+    <path d="M195 112 C195 72, 232 54, 254 54 C254 88, 232 122, 195 112 Z" fill="#22A65A"/>
+    <path d="M195 112 L242 66" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="185" cy="116" r="14" fill="#FFE166"/>
+  </g>
+  <!-- Grounded AI Spark / Chat Bubbles -->
+  <g transform="translate(425,60)">
+    <rect width="150" height="58" rx="16" fill="#FFFFFF" fill-opacity="0.16" stroke="#8EF0C6" stroke-opacity="0.5"/>
+    <circle cx="28" cy="29" r="11" fill="#38D39F"/>
+    <rect x="48" y="18" width="82" height="8" rx="4" fill="#FFFFFF"/>
+    <rect x="48" y="34" width="60" height="7" rx="3.5" fill="#FFE166"/>
+  </g>
+  <g transform="translate(65,58)">
+    <rect width="145" height="54" rx="16" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFE166" stroke-opacity="0.45"/>
+    <circle cx="26" cy="27" r="10" fill="#FFE166"/>
+    <rect x="46" y="17" width="78" height="8" rx="4" fill="#FFFFFF"/>
+    <rect x="46" y="32" width="54" height="6" rx="3" fill="#8EF0C6"/>
+  </g>
+</svg>

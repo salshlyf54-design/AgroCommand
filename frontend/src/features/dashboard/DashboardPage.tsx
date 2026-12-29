@@ -4,15 +4,17 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bell,
+  Bot,
   Calendar,
-  CheckCircle2,
   ChevronLeft,
   ClipboardPlus,
+  CloudSun,
+  Compass,
+  Droplets,
   Eye,
-  FileBarChart2,
   MapPin,
+  Radar,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   Trees,
   Users,
@@ -232,44 +234,48 @@ export const DashboardPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Open Cases KPI */}
-                <div className="hero-stat-card">
+                {/* Live Soil Moisture KPI (Web 1920-7!) */}
+                <Link to="/sensors" className="hero-stat-card" style={{ textDecoration: 'none', color: 'inherit' }}>
                   <div className="hero-stat-head">
-                    <span>الحالات الزراعية</span>
-                    <span className="stat-icon-circle" style={{ background: '#FEF3E2', color: '#D97706' }}>
-                      <AlertTriangle size={18} />
+                    <span>رطوبة التربة</span>
+                    <span className="stat-icon-circle" style={{ background: '#E4F3FA', color: '#0B79B8' }}>
+                      <Droplets size={18} />
                     </span>
                   </div>
-                  <div className="hero-stat-value" style={{ color: m.openCasesCount > 0 ? '#B45F06' : '#0F6A38' }}>
-                    {m.openCasesCount}
+                  <div className="hero-stat-value" style={{ color: '#0B5D8A' }}>
+                    {summary?.soilAndWeather?.avgSoilMoisturePct != null
+                      ? `${summary.soilAndWeather.avgSoilMoisturePct}%`
+                      : '—'}
                   </div>
                   <div className="hero-stat-sub">
-                    مفتوحة · مغلقة بسجل محفوظ: <strong>{m.closedCasesCount}</strong>
+                    pH: <strong>{summary?.soilAndWeather?.avgSoilPh ?? '—'}</strong> · حساسات متصلة:{' '}
+                    {summary?.soilAndWeather?.onlineSensorsCount ?? 0}/{summary?.soilAndWeather?.totalSensorsCount ?? 0}
                   </div>
-                </div>
+                </Link>
 
-                {/* Tasks KPI */}
-                <div className="hero-stat-card">
+                {/* Live Weather & Drone Readiness KPI (Web 1920-7!) */}
+                <Link to="/drones" className="hero-stat-card" style={{ textDecoration: 'none', color: 'inherit' }}>
                   <div className="hero-stat-head">
-                    <span>مهام المتابعة</span>
-                    <span className="stat-icon-circle" style={{ background: '#E4F3FA', color: '#0B5D8A' }}>
-                      <CheckCircle2 size={18} />
+                    <span>الطقس والدرون</span>
+                    <span className="stat-icon-circle" style={{ background: '#FEF3E2', color: '#D97706' }}>
+                      <CloudSun size={18} />
                     </span>
                   </div>
                   <div className="hero-stat-value">
-                    {m.completedTasksCount} / {m.totalTasksCount}
+                    {summary?.soilAndWeather?.currentWeather
+                      ? `${summary.soilAndWeather.currentWeather.tempC}°C`
+                      : '—'}
                   </div>
                   <div className="hero-stat-sub">
-                    {m.overdueTasksCount > 0
-                      ? `متأخرة: ${m.overdueTasksCount} مهام`
-                      : 'لا توجد مهام متأخرة'}
+                    {summary?.soilAndWeather?.currentWeather?.conditionText.slice(0, 26) || 'رصد جوي'} ·{' '}
+                    <strong>{summary?.soilAndWeather?.completedDroneMissions ?? 0}</strong> مسح مكتمل
                   </div>
-                </div>
+                </Link>
 
-                {/* Unread Alerts KPI */}
-                <div className="hero-stat-card">
+                {/* Unread Alerts & Cases KPI */}
+                <Link to="/reports" className="hero-stat-card" style={{ textDecoration: 'none', color: 'inherit' }}>
                   <div className="hero-stat-head">
-                    <span>التنبيهات</span>
+                    <span>التنبيهات والحالات</span>
                     <span className="stat-icon-circle" style={{ background: '#FDEAEA', color: '#D9383A' }}>
                       <Bell size={18} />
                     </span>
@@ -278,9 +284,9 @@ export const DashboardPage: React.FC = () => {
                     {m.unreadAlertsCount}
                   </div>
                   <div className="hero-stat-sub">
-                    {m.unreadAlertsCount > 0 ? 'تتطلب مراجعة وإقرار' : 'تم الاطلاع على الكل'}
+                    حالات مفتوحة: <strong>{m.openCasesCount}</strong> · مغلقة: {m.closedCasesCount}
                   </div>
-                </div>
+                </Link>
               </div>
             )
           )}
@@ -288,50 +294,48 @@ export const DashboardPage: React.FC = () => {
       </section>
 
       {/* ====================================================================
-          2. QUICK ACTIONS BAR (Matches Web 1920-7!)
+          2. QUICK ACTIONS BAR (Exact Web 1920-7 Functional Shortcuts!)
          ==================================================================== */}
       <div className="quick-actions-grid">
-        <Link to="/inspections" className="quick-action-card">
+        <Link to="/drones" className="quick-action-card">
           <div className="quick-action-left">
             <div className="quick-action-icon">
-              <ClipboardPlus size={20} />
+              <Radar size={20} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>
-                {isSupervisor || isAdmin ? 'تسجيل ملاحظة على شجرة' : 'استعراض الملاحظات والأطلس'}
-              </div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>فحص بالطائرة (مهام الدرون)</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                توثيق فوري للأعراض دون صورة أو تشخيص آلي
+                فحص جاهزية الإقلاع وبدء المسح الجوي ({summary?.soilAndWeather?.totalDroneMissions ?? 0} مهام)
               </div>
             </div>
           </div>
           <ChevronLeft size={18} color="#6C8076" />
         </Link>
 
-        <Link to="/cases" className="quick-action-card">
-          <div className="quick-action-left">
-            <div className="quick-action-icon" style={{ background: '#FEF3E2', color: '#B45F06' }}>
-              <ShieldAlert size={20} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>متابعة الحالات والتوصيات</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                مقارنة قبل/بعد، إسناد مهام، وإغلاق موثّق
-              </div>
-            </div>
-          </div>
-          <ChevronLeft size={18} color="#6C8076" />
-        </Link>
-
-        <Link to="/reports" className="quick-action-card">
+        <Link to="/sensors" className="quick-action-card">
           <div className="quick-action-left">
             <div className="quick-action-icon" style={{ background: '#E4F3FA', color: '#0B5D8A' }}>
-              <FileBarChart2 size={20} />
+              <Droplets size={20} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>تقارير المزرعة والتنبيهات</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>حساسات التربة وإرشاد الري</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                إصدار نسخة تقرير ثابتة مباشرة من PostgreSQL
+                قراءات الرطوبة وpH وEC وNPK ومنهجية FAO 56
+              </div>
+            </div>
+          </div>
+          <ChevronLeft size={18} color="#6C8076" />
+        </Link>
+
+        <Link to="/assistant" className="quick-action-card">
+          <div className="quick-action-left">
+            <div className="quick-action-icon" style={{ background: '#FEF3E2', color: '#B45F06' }}>
+              <Bot size={20} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>المساعد الزراعي وقاعدة المعرفة</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                استشارة عربية موثّقة بالمراجع وسياق مزرعتك فقط
               </div>
             </div>
           </div>
@@ -375,7 +379,9 @@ export const DashboardPage: React.FC = () => {
 
                       <div className="sector-stats-line">
                         <span>{z.treesCount} شجرة</span>
-                        <span>تغطية {z.coveragePercent}%</span>
+                        <span>
+                          رطوبة {z.latestSoilMoisturePct != null ? `${z.latestSoilMoisturePct}%` : '—'}
+                        </span>
                       </div>
 
                       <div style={{ fontSize: 11.5, color: z.openCasesCount > 0 ? '#B45F06' : '#0F6A38', fontWeight: 700 }}>
@@ -528,6 +534,85 @@ export const DashboardPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* ====================================================================
+              4.5 SPATIAL CLUSTERING (FR-40) & FIELD PRIORITY QUEUE (FR-36)
+             ==================================================================== */}
+          {((summary.spatialClusters && summary.spatialClusters.length > 0) ||
+            (summary.inspectionPriorities && summary.inspectionPriorities.length > 0)) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 18 }}>
+              <div className="card" style={{ marginBottom: 0 }}>
+                <div className="card-header">
+                  <div className="card-title">
+                    <Compass size={18} color="#B45F06" />
+                    مؤشر التجمع المكاني للحالات (FR-40)
+                  </div>
+                  <span className="badge badge-warning">لتوجيه الفحص دون جزم بالانتشار</span>
+                </div>
+                {(summary.spatialClusters || []).map((cl) => (
+                  <div key={cl.zoneId} className="feed-item" style={{ alignItems: 'center' }}>
+                    <span
+                      className={`badge ${
+                        cl.clusterLevel === 'HIGH'
+                          ? 'badge-danger'
+                          : cl.clusterLevel === 'MEDIUM'
+                          ? 'badge-warning'
+                          : 'badge-info'
+                      }`}
+                    >
+                      {cl.zoneCode}
+                    </span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{cl.zoneName}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                        {cl.openCasesCount} حالات مفتوحة · صحة القطاع {cl.healthScorePercent}%
+                        {cl.soilMoisturePct != null ? ` · رطوبة ${cl.soilMoisturePct}%` : ''}
+                      </div>
+                    </div>
+                    <Link to={`/zones/${cl.zoneId}`} className="btn btn-secondary btn-sm">
+                      فتح الخريطة
+                    </Link>
+                  </div>
+                ))}
+              </div>
+
+              <div className="card" style={{ marginBottom: 0 }}>
+                <div className="card-header">
+                  <div className="card-title">
+                    <Trees size={18} color="#0F6A38" />
+                    أولويات نقاط الفحص الميداني المقترحة (FR-36)
+                  </div>
+                  <span className="badge badge-info">تحديث تلقائي</span>
+                </div>
+                {(summary.inspectionPriorities || []).map((pr) => (
+                  <div key={pr.treeId} className="feed-item" style={{ alignItems: 'center' }}>
+                    <span
+                      className={`badge ${
+                        pr.healthStatus === 'CRITICAL'
+                          ? 'badge-danger'
+                          : pr.healthStatus === 'WARNING'
+                          ? 'badge-warning'
+                          : 'badge-info'
+                      }`}
+                    >
+                      {pr.treeCode}
+                    </span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {pr.zoneCode} · {pr.reason}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                        {pr.farmName} · حالات مرتبطة: {pr.casesCount}
+                      </div>
+                    </div>
+                    <Link to={`/inspections?zoneId=${pr.zoneId}`} className="btn btn-primary btn-sm">
+                      فحص
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* ====================================================================
               5. VISUAL CITRUS DISEASE ATLAS RIGHT ON THE DASHBOARD!

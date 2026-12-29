@@ -215,6 +215,117 @@ export class ReportsService {
     return updated;
   }
 
+  async escalateAlert(id: string, user: AuthenticatedUser) {
+    const alert = await this.prisma.alert.findUnique({ where: { id } });
+    if (!alert) throw new NotFoundException('التنبيه المطلوب غير موجود.');
+    await this.farmAccess.assertFarmAccess(user, alert.farmId);
+
+    const updated = await this.prisma.alert.update({
+      where: { id },
+      data: {
+        status: AlertStatus.ESCALATED,
+        escalatedAt: new Date(),
+      },
+      include: {
+        farm: { select: { id: true, name: true } },
+        acknowledgedBy: { select: { id: true, fullName: true } },
+      },
+    });
+
+    await this.audit.log({
+      actorId: user.id,
+      farmId: alert.farmId,
+      action: 'ESCALATE_ALERT',
+      resourceType: 'Alert',
+      resourceId: id,
+    });
+
+    return updated;
+  }
+
+  async exportCsv(id: string, user: AuthenticatedUser) {
+    const report = await this.findOne(id, user);
+    const snap = (report.snapshotJson || {}) as Record<string, any>;
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+    const lines: string[] = [
+      '\uFEFFرقم التقرير,العنوان,المزرعة,تاريخ الإصدار,إجمالي الأشجار,الأشجار المفحوصة,تغطية الفحص %,الحالات المفتوحة,الحالات المغلقة',
+      [
+        report.reportCode,
+        report.title,
+        report.farm.name,
+        report.createdAt.toISOString(),
+        snap.totalTrees ?? '',
+        snap.inspectedTrees ?? '',
+        snap.coveragePercent ?? '',
+        snap.openCases ?? '',
+        snap.closedCases ?? '',
+      ]
+        .map(esc)
+        .join(','),
+      '',
+      'رمز الحالة,العنوان,الشجرة,الأولوية,حالة المتابعة,التوصيات,المراجعات',
+    ];
+
+    const casesList = Array.isArray(snap.casesSummary) ? snap.casesSummary : [];
+    for (const c of casesList) {
+      lines.push(
+        [
+          c.caseCode,
+          c.title,
+          c.treeCode ?? 'المنطقة',
+          c.priority,
+          c.followUpStatus,
+          c.recommendationsCount ?? 0,
+          c.followUpsCount ?? 0,
+        ]
+          .map(esc)
+          .join(','),
+      );
+    }
+
+    await this.audit.log({
+      actorId: user.id,
+      farmId: report.farmId,
+      action: 'EXPORT_REPORT_CSV',
+      resourceType: 'Report',
+      resourceId: report.id,
+      details: { reportCode: report.reportCode },
+    });
+
+    return {
+      filename: `${report.reportCode}.csv`,
+      mimeType: 'text/csv;charset=utf-8',
+      content: lines.join('\r\n'),
+    };
+  }
+
+  async markShared(id: string, user: AuthenticatedUser) {
+    const report = await this.findOne(id, user);
+    const updated = await this.prisma.report.update({
+      where: { id },
+      data: {
+        sharedCount: { increment: 1 },
+        lastSharedAt: new Date(),
+      },
+      include: {
+        farm: { select: { id: true, name: true, location: true } },
+        createdBy: { select: { id: true, fullName: true } },
+      },
+    });
+
+    await this.audit.log({
+      actorId: user.id,
+      farmId: report.farmId,
+      action: 'SHARE_REPORT',
+      resourceType: 'Report',
+      resourceId: report.id,
+      details: { reportCode: report.reportCode, sharedCount: updated.sharedCount },
+    });
+
+    return updated;
+  }
+
   async listAuditLogs(user: AuthenticatedUser, farmId?: string) {
     if (farmId) {
       await this.farmAccess.assertFarmAccess(user, farmId);

@@ -67,6 +67,18 @@ export class ZonesRepository {
           orderBy: { executedAt: 'desc' },
           take: 10,
         },
+        sensorDevices: {
+          orderBy: { deviceCode: 'asc' },
+        },
+        sensorReadings: {
+          orderBy: { measuredAt: 'desc' },
+          take: 10,
+        },
+        droneMissions: {
+          include: { operator: { select: { id: true, fullName: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        },
         _count: { select: { trees: true, inspections: true, cases: true } },
       },
     });

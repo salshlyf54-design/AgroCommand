@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, ClipboardPlus, Eye, FolderPlus, Info, Search } from 'lucide-react';
+import { Check, ClipboardPlus, Eye, FolderPlus, Info, Search, Upload } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
 import { DiseaseLightbox } from '../../shared/components/Charts';
@@ -40,6 +40,8 @@ export const InspectionsPage: React.FC = () => {
   const [observationText, setObservationText] = useState('');
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [severityEstimate, setSeverityEstimate] = useState<PriorityLevel>('HIGH');
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [uploadingForId, setUploadingForId] = useState<string | null>(null);
   const [openCaseNow, setOpenCaseNow] = useState(false);
   const [caseTitle, setCaseTitle] = useState('');
   const [assignTaskNow, setAssignTaskNow] = useState(false);
@@ -147,6 +149,14 @@ export const InspectionsPage: React.FC = () => {
 
       let msg = `تم تسجيل الملاحظة الميدانية بنجاح دون الحاجة لصورة أو تشخيص آلي.`;
 
+      if (attachedFile) {
+        const fd = new FormData();
+        fd.append('file', attachedFile);
+        fd.append('source', 'UPLOAD');
+        await api.upload(`/inspections/${createdInsp.id}/images`, fd);
+        msg = 'تم تسجيل الملاحظة ورفع الصورة الميدانية وفحص جودتها بنجاح.';
+      }
+
       if (openCaseNow) {
         const selectedTreeObj = trees.find((t) => t.id === treeId);
         const finalTitle =
@@ -189,11 +199,44 @@ export const InspectionsPage: React.FC = () => {
       setObservationText('');
       setSelectedSymptoms([]);
       setCaseTitle('');
+      setAttachedFile(null);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'تعذّر حفظ الملاحظة الميدانية.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleQuickImageUpload = async (inspectionId: string, file: File | null) => {
+    if (!file) return;
+    setUploadingForId(inspectionId);
+    setError('');
+    setSuccess('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('source', 'UPLOAD');
+      await api.upload(`/inspections/${inspectionId}/images`, fd);
+      setSuccess('تم رفع صورة الفحص الميداني وتوثيق جودتها بنجاح (M06).');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تعذّر رفع الصورة.');
+    } finally {
+      setUploadingForId(null);
+    }
+  };
+
+  const handleImageQualityUpdate = async (
+    imageId: string,
+    qualityStatus: 'APPROVED' | 'NEEDS_RETAKE' | 'OUT_OF_SCOPE',
+  ) => {
+    try {
+      await api.patch(`/inspections/images/${imageId}/quality`, { qualityStatus });
+      setSuccess('تم تحديث حالة جودة الصورة الميدانية.');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تعذّر تحديث حالة الصورة.');
     }
   };
 
@@ -447,6 +490,25 @@ export const InspectionsPage: React.FC = () => {
               )}
             </div>
 
+            {/* Optional Real Field Photo Upload (M06 / FR-10, 11) */}
+            <div className="field" style={{ background: '#F6FAF8', padding: 12, borderRadius: 12, border: '1px dashed #B9D4C5', marginBottom: 14 }}>
+              <label htmlFor="obs-file" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Upload size={15} color="#0F6A38" />
+                إرفاق صورة ميدانية أو جوية فعلية (اختياري تمامًا — JPG/PNG/WEBP حتى 8MB):
+              </label>
+              <input
+                id="obs-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setAttachedFile(e.target.files?.[0] || null)}
+              />
+              {attachedFile && (
+                <div style={{ fontSize: 12, color: '#0F6A38', marginTop: 4, fontWeight: 700 }}>
+                  جاهز للرفع: {attachedFile.name} ({Math.round(attachedFile.size / 1024)} KB)
+                </div>
+              )}
+            </div>
+
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting
                 ? 'جارٍ الحفظ...'
@@ -495,35 +557,75 @@ export const InspectionsPage: React.FC = () => {
               </thead>
               <tbody>
                 {inspections.map((ins) => {
-                  const thumb = matchDiseaseImage(ins.observationText, ins.symptoms);
+                  const uploadedImg = ins.images?.[0];
+                  const thumb = uploadedImg?.fileUrl || ins.imageRef || matchDiseaseImage(ins.observationText, ins.symptoms);
                   return (
                     <tr key={ins.id}>
-                      <td style={{ maxWidth: 360 }}>
+                      <td style={{ maxWidth: 380 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <img
                             src={thumb}
                             alt="مرجع العَرَض"
                             style={{
-                              width: 46,
-                              height: 46,
+                              width: 50,
+                              height: 50,
                               borderRadius: 10,
                               objectFit: 'cover',
                               flexShrink: 0,
                               cursor: 'pointer',
-                              border: '1px solid #DCE7E1',
+                              border: uploadedImg ? '2px solid #1B8244' : '1px solid #DCE7E1',
                             }}
                             onClick={() => {
-                              const match = symptomCatalog.find((c) => c.imageUrl === thumb);
-                              if (match) setLightboxItem(match);
+                              const match = symptomCatalog.find((c) => c.imageUrl === thumb) || symptomCatalog[0];
+                              if (match) setLightboxItem(uploadedImg ? { ...match, imageUrl: uploadedImg.fileUrl, label: ins.observationText.slice(0, 60) } : match);
                             }}
                           />
                           <div>
                             <strong>{ins.observationText}</strong>
-                            {ins.symptoms.length > 0 && (
-                              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
-                                {ins.symptoms.map((s) => (
-                                  <span key={s} className="badge badge-muted">{s}</span>
-                                ))}
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
+                              {ins.symptoms.map((s) => (
+                                <span key={s} className="badge badge-muted">{s}</span>
+                              ))}
+                              {uploadedImg && (
+                                <span
+                                  className={`badge ${
+                                    uploadedImg.qualityStatus === 'APPROVED'
+                                      ? 'badge-success'
+                                      : uploadedImg.qualityStatus === 'NEEDS_RETAKE'
+                                      ? 'badge-warning'
+                                      : 'badge-danger'
+                                  }`}
+                                >
+                                  {uploadedImg.qualityStatus === 'APPROVED'
+                                    ? `صورة مرفوعة (${ins.images?.length})`
+                                    : uploadedImg.qualityStatus === 'NEEDS_RETAKE'
+                                    ? 'تحتاج إعادة تصوير'
+                                    : 'خارج النطاق'}
+                                </span>
+                              )}
+                            </div>
+                            {uploadedImg && (isSupervisor || isAdmin) && (
+                              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                                {uploadedImg.qualityStatus !== 'NEEDS_RETAKE' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    style={{ fontSize: 11, padding: '2px 7px' }}
+                                    onClick={() => handleImageQualityUpdate(uploadedImg.id, 'NEEDS_RETAKE')}
+                                  >
+                                    طلب إعادة تصوير
+                                  </button>
+                                )}
+                                {uploadedImg.qualityStatus !== 'APPROVED' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    style={{ fontSize: 11, padding: '2px 7px' }}
+                                    onClick={() => handleImageQualityUpdate(uploadedImg.id, 'APPROVED')}
+                                  >
+                                    اعتماد الجودة
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -542,16 +644,27 @@ export const InspectionsPage: React.FC = () => {
                         <div style={{ fontSize: 12, color: 'var(--muted)' }}>{formatDateAr(ins.capturedAt)}</div>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                           <span className="badge badge-info">{ins._count?.cases ?? 0} حالة</span>
                           {(isSupervisor || isAdmin) && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => navigate(`/cases?fromInspection=${ins.id}`)}
-                            >
-                              <FolderPlus size={14} /> فتح حالة
-                            </button>
+                            <>
+                              <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                                <Upload size={13} /> {uploadingForId === ins.id ? '...' : 'صورة'}
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => handleQuickImageUpload(ins.id, e.target.files?.[0] || null)}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => navigate(`/cases?fromInspection=${ins.id}`)}
+                              >
+                                <FolderPlus size={14} /> فتح حالة
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>

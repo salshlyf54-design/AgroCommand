@@ -307,6 +307,65 @@
           }
         }
       ]
+    },
+    {
+      "name": "5. Sensors, Drones, Images & Agronomy Assistant (M05, M06, M08, M10, M13)",
+      "item": [
+        {
+          "name": "GET Sensors Overview, Weather & FAO 56 Irrigation Guidance",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }],
+            "url": "{{baseUrl}}/sensors/overview"
+          }
+        },
+        {
+          "name": "POST Ingest Soil Sensor Reading (/device-readings)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deviceId\": \"{{deviceId}}\",\n  \"soilMoisturePct\": 51.5,\n  \"soilTempC\": 24.5,\n  \"soilPh\": 6.6,\n  \"soilEcUsCm\": 1210,\n  \"notes\": \"قراءة صباحية منتظمة\"\n}"
+            },
+            "url": "{{baseUrl}}/device-readings"
+          }
+        },
+        {
+          "name": "GET Drone Aerial Survey Missions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/drones/missions"
+          }
+        },
+        {
+          "name": "GET Approved Citrus Knowledge Base Articles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }],
+            "url": "{{baseUrl}}/assistant/knowledge"
+          }
+        },
+        {
+          "name": "POST Grounded Arabic Agronomy Assistant (/chat/messages)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerNorthToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"كيف أتعامل مع اصفرار الأوراق وما حالة رطوبة التربة اليوم؟\"\n}"
+            },
+            "url": "{{baseUrl}}/chat/messages"
+          }
+        }
+      ]
     }
   ]
 }

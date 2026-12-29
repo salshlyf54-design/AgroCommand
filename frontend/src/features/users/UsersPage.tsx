@@ -217,6 +217,7 @@ export const UsersPage: React.FC = () => {
               <select className="select" value={memberForm.role} onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value as FarmRole })}>
                 <option value="SUPERVISOR">مشرف زراعي</option>
                 <option value="OWNER">مالك مزرعة</option>
+                <option value="REVIEWER">مراجع زراعي مخوّل</option>
               </select>
             </div>
             <div className="field">

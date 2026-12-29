@@ -27,7 +27,7 @@ import {
 } from '../../types/domain';
 
 export const CasesPage: React.FC = () => {
-  const { isAdmin, isOwner, isSupervisor } = useAuth();
+  const { isAdmin, isOwner, isSupervisor, isReviewer } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [cases, setCases] = useState<CaseRecord[]>([]);
@@ -584,7 +584,7 @@ export const CasesPage: React.FC = () => {
                     <span className={`badge ${rec.reviewStatus === 'APPROVED' ? 'badge-success' : rec.reviewStatus === 'REJECTED' ? 'badge-danger' : 'badge-warning'}`}>
                       {rec.reviewStatus === 'APPROVED' ? 'معتمدة' : rec.reviewStatus === 'REJECTED' ? 'مرفوضة' : 'قيد المراجعة'}
                     </span>
-                    {(isOwner || isSupervisor || isAdmin) && rec.reviewStatus === 'PENDING' && (
+                    {(isOwner || isSupervisor || isReviewer || isAdmin) && rec.reviewStatus === 'PENDING' && (
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => handleReviewRecommendation(rec.id, 'APPROVED')}>
                           اعتماد
@@ -598,7 +598,7 @@ export const CasesPage: React.FC = () => {
                 </div>
               ))}
 
-              {(isSupervisor || isAdmin) && (
+              {(isSupervisor || isReviewer || isAdmin) && (
                 <form onSubmit={handleAddRecommendation} style={{ background: '#F8FCFA', padding: 12, borderRadius: 8, border: '1px solid #E3EFEA' }}>
                   <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>إضافة توصية موثقة</div>
                   <input className="input" style={{ marginBottom: 8 }} placeholder="نص الإجراء المقترح *" required value={recForm.actionText} onChange={(e) => setRecForm({ ...recForm, actionText: e.target.value })} />
@@ -654,7 +654,7 @@ export const CasesPage: React.FC = () => {
                 ))
               )}
 
-              {(isSupervisor || isAdmin) && (
+              {(isSupervisor || isReviewer || isAdmin) && (
                 <form onSubmit={handleAddFollowUp} style={{ background: '#F8FCFA', padding: 12, borderRadius: 8, border: '1px solid #E3EFEA', marginTop: 8 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>توثيق مراجعة متابعة (إعادة معاينة)</div>
                   <div className="field">

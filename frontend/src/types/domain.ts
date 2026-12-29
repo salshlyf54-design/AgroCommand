@@ -1,6 +1,6 @@
 export type SystemRole = 'ADMIN' | 'USER';
 export type AccountStatus = 'ACTIVE' | 'DISABLED';
-export type FarmRole = 'OWNER' | 'SUPERVISOR';
+export type FarmRole = 'OWNER' | 'SUPERVISOR' | 'REVIEWER';
 export type HealthStatus = 'HEALTHY' | 'ATTENTION' | 'WARNING' | 'CRITICAL';
 export type PriorityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type CaseFollowUpStatus =
@@ -89,6 +89,19 @@ export interface TreeRecord {
   _count?: { inspections: number; cases: number; operations: number };
 }
 
+export interface InspectionImageRecord {
+  id: string;
+  inspectionId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  source: 'UPLOAD' | 'DRONE_IMPORT' | 'PHONE';
+  qualityStatus: 'APPROVED' | 'NEEDS_RETAKE' | 'OUT_OF_SCOPE';
+  qualityNotes: string | null;
+  capturedAt: string;
+}
+
 export interface InspectionRecord {
   id: string;
   farmId: string;
@@ -105,6 +118,7 @@ export interface InspectionRecord {
   zone: { id: string; code: string; name: string };
   tree: { id: string; treeCode: string; qrCode?: string; healthStatus: HealthStatus } | null;
   inspector: { id: string; fullName: string; email?: string };
+  images?: InspectionImageRecord[];
   _count?: { cases: number };
 }
 
@@ -214,6 +228,9 @@ export interface ZoneBreakdownItem {
   healthScorePercent: number;
   inspectionsCount: number;
   openCasesCount: number;
+  latestSoilMoisturePct?: number | null;
+  latestSoilPh?: number | null;
+  latestSoilTempC?: number | null;
 }
 
 export interface DashboardSummary {
@@ -234,6 +251,23 @@ export interface DashboardSummary {
     completedTasksCount: number;
     overdueTasksCount: number;
     unreadAlertsCount: number;
+  };
+  soilAndWeather?: {
+    avgSoilMoisturePct: number | null;
+    avgSoilPh: number | null;
+    onlineSensorsCount: number;
+    totalSensorsCount: number;
+    currentWeather: {
+      tempC: number;
+      humidityPct: number;
+      windSpeedKmh: number | null;
+      rainProbPct: number;
+      conditionText: string;
+      observedAt: string;
+    } | null;
+    totalDroneMissions: number;
+    activeDroneMissions: number;
+    completedDroneMissions: number;
   };
   healthDistribution: {
     HEALTHY: number;
@@ -256,6 +290,25 @@ export interface DashboardSummary {
   }>;
   diseaseAtlas: SymptomGuideItem[];
   zonesBreakdown: ZoneBreakdownItem[];
+  spatialClusters?: Array<{
+    zoneId: string;
+    zoneCode: string;
+    zoneName: string;
+    openCasesCount: number;
+    healthScorePercent: number;
+    soilMoisturePct: number | null;
+    clusterLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+  }>;
+  inspectionPriorities?: Array<{
+    treeId: string;
+    treeCode: string;
+    zoneId: string;
+    zoneCode: string;
+    farmName: string;
+    healthStatus: HealthStatus;
+    casesCount: number;
+    reason: string;
+  }>;
   recentCases: CaseRecord[];
   recentTasks: TaskRecord[];
   recentObservations: InspectionRecord[];
@@ -276,9 +329,150 @@ export interface ReportRecord {
   version: number;
   title: string;
   createdAt: string;
+  sharedCount?: number;
+  lastSharedAt?: string | null;
   farm: { id: string; name: string; location: string };
   createdBy: { id: string; fullName: string };
   snapshotJson: Record<string, any>;
+}
+
+export interface SensorReadingItem {
+  id: string;
+  farmId: string;
+  zoneId: string;
+  deviceId: string;
+  soilMoisturePct: number | null;
+  soilTempC: number | null;
+  soilPh: number | null;
+  soilEcUsCm: number | null;
+  nitrogenPpm: number | null;
+  phosphorusPpm: number | null;
+  potassiumPpm: number | null;
+  airTempC?: number | null;
+  airHumidityPct?: number | null;
+  qualityFlag: 'VALID' | 'STALE' | 'OUTLIER' | 'UNVERIFIED';
+  notes: string | null;
+  measuredAt: string;
+  zone?: { id: string; code: string; name: string };
+  device?: { id: string; deviceCode: string; name: string; depthCm?: number | null };
+}
+
+export interface SensorDeviceItem {
+  id: string;
+  farmId: string;
+  zoneId: string;
+  deviceCode: string;
+  name: string;
+  deviceType: 'SOIL_MULTI' | 'WEATHER_STATION' | 'IRRIGATION_FLOW';
+  modelName: string | null;
+  protocol: string | null;
+  depthCm: number | null;
+  batteryPct: number | null;
+  status: 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'DISABLED';
+  calibrationDate: string | null;
+  lastSeenAt: string | null;
+  farm: { id: string; name: string };
+  zone: { id: string; code: string; name: string };
+  latestReading: SensorReadingItem | null;
+  _count?: { readings: number };
+}
+
+export interface WeatherRecordItem {
+  id: string;
+  farmId: string;
+  recordType: 'OBSERVATION' | 'FORECAST';
+  source: string;
+  tempC: number;
+  humidityPct: number;
+  windSpeedKmh: number | null;
+  rainProbPct: number | null;
+  rainMm: number;
+  conditionText: string;
+  observedAt: string;
+  farm?: { id: string; name: string };
+}
+
+export interface IrrigationGuidanceItem {
+  zoneId: string;
+  zoneCode: string;
+  zoneName: string;
+  farmId: string;
+  status: 'IRRIGATE_RECOMMENDED' | 'OPTIMAL' | 'DELAY_RAIN' | 'CHECK_REQUIRED';
+  actionTitle: string;
+  reason: string;
+  scientificBasis: string;
+  soilMoisturePct: number | null;
+  soilPh: number | null;
+  soilTempC: number | null;
+  soilEcUsCm: number | null;
+  freshnessHours: number | null;
+  qualityFlag: string;
+  needsVerificationTask: boolean;
+}
+
+export interface SensorsOverview {
+  summary: {
+    totalDevices: number;
+    onlineDevices: number;
+    avgSoilMoisturePct: number | null;
+    avgSoilPh: number | null;
+    zonesNeedingCheck: number;
+  };
+  currentWeather: WeatherRecordItem | null;
+  forecasts: WeatherRecordItem[];
+  devices: SensorDeviceItem[];
+  readings: SensorReadingItem[];
+  irrigationGuidance: IrrigationGuidanceItem[];
+}
+
+export interface DroneMissionItem {
+  id: string;
+  missionCode: string;
+  farmId: string;
+  zoneId: string;
+  droneModel: string;
+  missionTitle: string;
+  objective: string | null;
+  altitudeMeters: number;
+  batteryStartPct: number;
+  gpsSatellites: number;
+  windOk: boolean;
+  preflightChecked: boolean;
+  status: 'PLANNED' | 'PREFLIGHT_OK' | 'IN_FLIGHT' | 'COMPLETED' | 'ABORTED';
+  progressPercent: number;
+  capturedImagesCount: number;
+  scheduledAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  notes: string | null;
+  farm: { id: string; name: string };
+  zone: { id: string; code: string; name: string };
+  operator: { id: string; fullName: string };
+}
+
+export interface KnowledgeArticleItem {
+  id: string;
+  code: string;
+  title: string;
+  topic: string;
+  crop: string;
+  summary: string;
+  content: string;
+  scientificSource: string;
+  version: number;
+  approvalStatus: 'DRAFT' | 'APPROVED' | 'ARCHIVED';
+  keywords: string[];
+  imageUrl: string | null;
+  approvedBy?: { id: string; fullName: string } | null;
+  updatedAt: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  messageText: string;
+  citationsJson?: Array<{ code: string; title: string; source: string; type: string }> | null;
+  createdAt: string;
 }
 
 export interface AlertRecord {
@@ -333,7 +527,7 @@ export const OUTCOME_LABELS: Record<FollowUpOutcome, string> = {
 export const METHOD_LABELS: Record<InspectionMethod, string> = {
   MANUAL_OBSERVATION: 'ملاحظة ميدانية نصية',
   PHONE: 'فحص بالهاتف',
-  DRONE: 'تصوير جوي (توسّع)',
+  DRONE: 'مسح جوي بالدرون',
 };
 
 export function matchDiseaseImage(text: string, symptoms: string[] = []): string {

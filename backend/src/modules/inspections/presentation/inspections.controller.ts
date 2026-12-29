@@ -8,13 +8,17 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ImageQualityStatus, ImageSourceType } from '@prisma/client';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { CreateInspectionDto, UpdateInspectionDto } from '../application/dto/inspection.dto';
-import { InspectionsService } from '../application/inspections.service';
+import { InspectionsService, UploadedImageFile } from '../application/inspections.service';
 
 @Controller('inspections')
 @UseGuards(JwtAuthGuard)
@@ -65,5 +69,29 @@ export class InspectionsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.inspectionsService.remove(id, user);
+  }
+
+  // Matches PDF API contract POST /api/v1/inspections/:id/images (p. 27)
+  @Post(':id/images')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedImageFile,
+    @Body('source') source: ImageSourceType | undefined,
+    @Body('qualityNotes') qualityNotes: string | undefined,
+    @Body('missionId') missionId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inspectionsService.attachImage(id, file, { source, qualityNotes, missionId }, user);
+  }
+
+  @Patch('images/:imageId/quality')
+  reviewImageQuality(
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Body('qualityStatus') qualityStatus: ImageQualityStatus,
+    @Body('qualityNotes') qualityNotes: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inspectionsService.updateImageQuality(imageId, qualityStatus, qualityNotes, user);
   }
 }

@@ -8,6 +8,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   isOwner: boolean;
   isSupervisor: boolean;
+  isReviewer: boolean;
   roleLabel: string;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
@@ -61,9 +62,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isAdmin = user?.systemRole === 'ADMIN';
     const isOwner = Boolean(user?.memberships.some((m) => m.role === 'OWNER'));
     const isSupervisor = Boolean(user?.memberships.some((m) => m.role === 'SUPERVISOR'));
+    const isReviewer = Boolean(user?.memberships.some((m) => m.role === 'REVIEWER'));
 
     let roleLabel = 'مستخدم';
     if (isAdmin) roleLabel = 'مدير النظام';
+    else if (isReviewer) roleLabel = 'المراجع الزراعي المخوّل';
     else if (isOwner && isSupervisor) roleLabel = 'مالك ومشرف مزرعة';
     else if (isOwner) roleLabel = 'مالك المزرعة';
     else if (isSupervisor) roleLabel = 'المشرف الزراعي';
@@ -74,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAdmin,
       isOwner,
       isSupervisor,
+      isReviewer,
       roleLabel,
       login,
       logout,

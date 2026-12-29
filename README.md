@@ -85,6 +85,7 @@ npm.cmd run dev
 | **مشرف المزرعة الشمالية** | `supervisor.north@agrocommand.local` | `Super@123` | مزرعة الليمون الشمالية فقط |
 | **مالك المزرعة الشمالية** | `owner.north@agrocommand.local` | `Owner@123` | مزرعة الليمون الشمالية فقط |
 | **مالك مزرعة الوادي (لاختبار العزل)** | `owner.valley@agrocommand.local` | `Owner@123` | مزرعة الوادي فقط (يُمنع من الشمالية بـ`403`) |
+| **المراجع الزراعي المخوّل (`REVIEWER`)** | `reviewer.north@agrocommand.local` | `Review@123` | اعتماد التوصيات ومواد قاعدة المعرفة ومراجعة الأدلة |
 | **حساب معطّل (لاختبار الرفض)** | `disabled@agrocommand.local` | `Disabled@123` | مرفوض عند الدخول بـ`401` |
 
 ## 9. تشغيل الاختبارات (How to Test)

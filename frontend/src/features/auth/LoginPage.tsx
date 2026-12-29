@@ -186,6 +186,15 @@ export const LoginPage: React.FC = () => {
                 <strong style={{ color: '#B45F06' }}>مالك الوادي (اختبار العزل)</strong>
                 <div style={{ color: '#6C8076', fontSize: 11 }}>يُمنع من مزرعة الشمالية بـ 403</div>
               </button>
+              <button
+                type="button"
+                className="demo-btn"
+                style={{ gridColumn: '1 / -1' }}
+                onClick={() => fillDemo('reviewer.north@agrocommand.local', 'Review@123')}
+              >
+                <strong style={{ color: '#6D28D9' }}>المراجع الزراعي المخوّل (FR-45)</strong>
+                <div style={{ color: '#6C8076', fontSize: 11 }}>اعتماد التوصيات ومواد قاعدة المعرفة ومراجعة الأدلة</div>
+              </button>
             </div>
           </div>
         </div>

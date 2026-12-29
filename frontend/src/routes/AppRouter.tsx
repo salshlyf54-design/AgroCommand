@@ -6,6 +6,9 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { FarmsPage } from '../features/farms/FarmsPage';
 import { ZoneAnalysisPage } from '../features/zones/ZoneAnalysisPage';
+import { SensorsPage } from '../features/sensors/SensorsPage';
+import { DronesPage } from '../features/drones/DronesPage';
+import { AssistantPage } from '../features/assistant/AssistantPage';
 import { InspectionsPage } from '../features/inspections/InspectionsPage';
 import { CasesPage } from '../features/cases/CasesPage';
 import { TasksPage } from '../features/tasks/TasksPage';
@@ -58,6 +61,9 @@ export const AppRouter: React.FC = () => {
           <Route path="farms" element={<FarmsPage />} />
           <Route path="zones" element={<ZoneAnalysisPage />} />
           <Route path="zones/:zoneId" element={<ZoneAnalysisPage />} />
+          <Route path="sensors" element={<SensorsPage />} />
+          <Route path="drones" element={<DronesPage />} />
+          <Route path="assistant" element={<AssistantPage />} />
           <Route path="inspections" element={<InspectionsPage />} />
           <Route path="cases" element={<CasesPage />} />
           <Route path="tasks" element={<TasksPage />} />

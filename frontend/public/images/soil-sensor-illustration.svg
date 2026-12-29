@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E3B25"/>
+      <stop offset="100%" stop-color="#1E6B40"/>
+    </linearGradient>
+    <linearGradient id="soilTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5B3D24"/>
+      <stop offset="100%" stop-color="#3E2816"/>
+    </linearGradient>
+    <linearGradient id="soilDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3D2717"/>
+      <stop offset="100%" stop-color="#27180D"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="20" fill="url(#bg)"/>
+  <!-- Signal waves -->
+  <path d="M375 96 A40 40 0 0 1 375 152" stroke="#38D39F" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+  <path d="M393 80 A62 62 0 0 1 393 168" stroke="#38D39F" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+  <path d="M412 64 A86 86 0 0 1 412 184" stroke="#FFE166" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <!-- Soil cross-section layers -->
+  <path d="M0 225 Q160 212 320 225 T640 220 L640 360 L0 360 Z" fill="url(#soilTop)"/>
+  <path d="M0 286 Q190 272 380 288 T640 282 L640 360 L0 360 Z" fill="url(#soilDeep)"/>
+  <!-- Moisture droplets underground -->
+  <g fill="#42C2FF" opacity="0.75">
+    <path d="M250 264 C250 264 242 276 242 281 A8 8 0 0 0 258 281 C258 276 250 264 250 264 Z"/>
+    <path d="M388 268 C388 268 381 278 381 283 A7 7 0 0 0 395 283 C395 278 388 268 388 268 Z"/>
+    <path d="M292 312 C292 312 286 321 286 325 A6 6 0 0 0 298 325 C298 321 292 312 292 312 Z"/>
+    <path d="M352 310 C352 310 346 319 346 323 A6 6 0 0 0 358 323 C358 319 352 310 352 310 Z"/>
+  </g>
+  <!-- Lemon tree beside sensor -->
+  <g transform="translate(135,55)">
+    <rect x="-10" y="102" width="20" height="72" rx="6" fill="#6F4C2E"/>
+    <circle cx="0" cy="76" r="56" fill="#1C7C42"/>
+    <circle cx="24" cy="64" r="40" fill="#27A059"/>
+    <circle cx="-22" cy="72" r="36" fill="#228B4E"/>
+    <ellipse cx="-16" cy="68" rx="9" ry="7" fill="#FFE166"/>
+    <ellipse cx="22" cy="82" rx="9" ry="7" fill="#FFE166"/>
+    <ellipse cx="6" cy="48" rx="8" ry="6" fill="#FFE166"/>
+  </g>
+  <!-- Drip irrigation line -->
+  <line x1="25" y1="220" x2="290" y2="220" stroke="#182C22" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="135" cy="220" r="5" fill="#42C2FF"/>
+  <!-- IoT Sensor Node & Stainless Probes -->
+  <g transform="translate(320,86)">
+    <!-- Solar cap -->
+    <rect x="-36" y="-12" width="72" height="16" rx="6" fill="#17384C" stroke="#5DD2A4" stroke-width="1.5"/>
+    <line x1="-18" y1="-12" x2="-18" y2="4" stroke="#5DD2A4" stroke-opacity="0.4"/>
+    <line x1="0" y1="-12" x2="0" y2="4" stroke="#5DD2A4" stroke-opacity="0.4"/>
+    <line x1="18" y1="-12" x2="18" y2="4" stroke="#5DD2A4" stroke-opacity="0.4"/>
+    <!-- Sensor Enclosure -->
+    <rect x="-30" y="4" width="60" height="72" rx="12" fill="#F5FAF7"/>
+    <rect x="-20" y="16" width="40" height="22" rx="6" fill="#0F3B24"/>
+    <text x="0" y="31" text-anchor="middle" fill="#38D39F" font-family="sans-serif" font-size="11" font-weight="bold">58%</text>
+    <circle cx="-12" cy="54" r="4" fill="#22A65A"/>
+    <circle cx="0" cy="54" r="4" fill="#42C2FF"/>
+    <circle cx="12" cy="54" r="4" fill="#FFE166"/>
+    <!-- Stem -->
+    <rect x="-8" y="76" width="16" height="62" fill="#D5E3DC"/>
+    <!-- Underground 3-prong RS485 sensor probes -->
+    <rect x="-18" y="138" width="36" height="14" rx="5" fill="#1B8244"/>
+    <rect x="-14" y="152" width="5" height="82" rx="2.5" fill="#CBD9D2"/>
+    <rect x="-2.5" y="152" width="5" height="92" rx="2.5" fill="#E3EEE8"/>
+    <rect x="9" y="152" width="5" height="82" rx="2.5" fill="#CBD9D2"/>
+  </g>
+  <!-- Metric pills -->
+  <g transform="translate(462,88)">
+    <rect width="142" height="44" rx="12" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.24"/>
+    <circle cx="24" cy="22" r="8" fill="#42C2FF"/>
+    <rect x="44" y="13" width="76" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.85"/>
+    <rect x="44" y="25" width="48" height="6" rx="3" fill="#8EF0C6" fill-opacity="0.8"/>
+  </g>
+  <g transform="translate(462,146)">
+    <rect width="142" height="44" rx="12" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.24"/>
+    <circle cx="24" cy="22" r="8" fill="#FFE166"/>
+    <rect x="44" y="13" width="70" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.85"/>
+    <rect x="44" y="25" width="56" height="6" rx="3" fill="#FFE166" fill-opacity="0.8"/>
+  </g>
+</svg>

@@ -127,7 +127,10 @@ export class CasesService {
   async update(id: string, dto: UpdateCaseDto, user: AuthenticatedUser) {
     const existing = await this.casesRepo.findById(id);
     if (!existing) throw new NotFoundException('الحالة الزراعية المطلوبة غير موجودة.');
-    await this.farmAccess.assertFarmAccess(user, existing.farmId, [FarmRole.SUPERVISOR]);
+    await this.farmAccess.assertFarmAccess(user, existing.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.REVIEWER,
+    ]);
 
     const updated = await this.casesRepo.update(id, {
       ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
@@ -220,7 +223,10 @@ export class CasesService {
   async remove(id: string, user: AuthenticatedUser) {
     const existing = await this.casesRepo.findById(id);
     if (!existing) throw new NotFoundException('الحالة الزراعية المطلوبة غير موجودة.');
-    await this.farmAccess.assertFarmAccess(user, existing.farmId, [FarmRole.SUPERVISOR]);
+    await this.farmAccess.assertFarmAccess(user, existing.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.REVIEWER,
+    ]);
     await this.casesRepo.delete(id);
     return { deleted: true, id };
   }
@@ -232,7 +238,10 @@ export class CasesService {
   ) {
     const existing = await this.casesRepo.findById(caseId);
     if (!existing) throw new NotFoundException('الحالة الزراعية غير موجودة.');
-    await this.farmAccess.assertFarmAccess(user, existing.farmId, [FarmRole.SUPERVISOR]);
+    await this.farmAccess.assertFarmAccess(user, existing.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.REVIEWER,
+    ]);
 
     const rec = await this.casesRepo.createRecommendation({
       farmId: existing.farmId,
@@ -268,6 +277,7 @@ export class CasesService {
     await this.farmAccess.assertFarmAccess(user, existing.farmId, [
       FarmRole.OWNER,
       FarmRole.SUPERVISOR,
+      FarmRole.REVIEWER,
     ]);
 
     const rec = await this.casesRepo.findRecommendationById(recommendationId);
@@ -281,7 +291,10 @@ export class CasesService {
   async addFollowUp(caseId: string, dto: CreateFollowUpDto, user: AuthenticatedUser) {
     const existing = await this.casesRepo.findById(caseId);
     if (!existing) throw new NotFoundException('الحالة الزراعية غير موجودة.');
-    await this.farmAccess.assertFarmAccess(user, existing.farmId, [FarmRole.SUPERVISOR]);
+    await this.farmAccess.assertFarmAccess(user, existing.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.REVIEWER,
+    ]);
 
     const review = await this.casesRepo.createFollowUp({
       farmId: existing.farmId,

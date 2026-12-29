@@ -1,16 +1,34 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { FarmRole, InspectionMethod, InspectionStatus } from '@prisma/client';
+import {
+  FarmRole,
+  ImageQualityStatus,
+  ImageSourceType,
+  InspectionMethod,
+  InspectionStatus,
+} from '@prisma/client';
+import * as fs from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { FarmAccessService } from '../../../common/guards/farm-access.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { CreateInspectionDto, UpdateInspectionDto } from './dto/inspection.dto';
 import { InspectionsRepository } from '../infrastructure/inspections.repository';
 import { CITRUS_SYMPTOM_CATALOG } from '../domain/symptom-catalog';
+
+export interface UploadedImageFile {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+}
 
 @Injectable()
 export class InspectionsService {
   constructor(
     private readonly inspectionsRepo: InspectionsRepository,
+    private readonly prisma: PrismaService,
     private readonly farmAccess: FarmAccessService,
     private readonly audit: AuditService,
   ) {}
@@ -108,5 +126,129 @@ export class InspectionsService {
     await this.farmAccess.assertFarmAccess(user, existing.farmId, [FarmRole.SUPERVISOR]);
     await this.inspectionsRepo.delete(id);
     return { deleted: true, id };
+  }
+
+  /**
+   * Real field/drone image upload with mime/size validation and quality check (M06 / FR-10, 11, 12).
+   */
+  async attachImage(
+    inspectionId: string,
+    file: UploadedImageFile | undefined,
+    meta: { source?: ImageSourceType; qualityNotes?: string; missionId?: string },
+    user: AuthenticatedUser,
+  ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('يرجى إرفاق ملف صورة صالح (JPG / PNG / WEBP).');
+    }
+
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (!allowedMimes.includes(file.mimetype.toLowerCase())) {
+      throw new BadRequestException('نوع الملف غير مدعوم؛ يُسمح فقط بصور JPG أو PNG أو WEBP.');
+    }
+
+    const maxBytes = 8 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new BadRequestException('حجم الصورة يتجاوز الحد المسموح (8 ميجابايت).');
+    }
+
+    const inspection = await this.inspectionsRepo.findById(inspectionId);
+    if (!inspection) throw new NotFoundException('سجل الفحص غير موجود.');
+
+    await this.farmAccess.assertFarmAccess(user, inspection.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.OWNER,
+    ]);
+
+    const extMap: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/jpg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+    };
+    const ext = extMap[file.mimetype.toLowerCase()] || '.jpg';
+    const filename = `${randomUUID()}${ext}`;
+    const uploadsDir = path.join(process.cwd(), 'uploads', 'inspections');
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    fs.writeFileSync(path.join(uploadsDir, filename), file.buffer);
+
+    const fileUrl = `/uploads/inspections/${filename}`;
+    // Basic automatic image quality heuristic: flag tiny low-res files (< 8 KB) as NEEDS_RETAKE (FR-11)
+    const qualityStatus =
+      file.size < 8192 ? ImageQualityStatus.NEEDS_RETAKE : ImageQualityStatus.APPROVED;
+    const qualityNotes =
+      meta.qualityNotes?.trim() ||
+      (qualityStatus === ImageQualityStatus.NEEDS_RETAKE
+        ? 'حجم ودقة الصورة منخفضان جدًا؛ يُنصح بإعادة التصوير بوضوح أعلى.'
+        : 'تم التحقق من سلامة الصيغة وحجم الصورة (مناسبة للمراجعة الميدانية).');
+
+    const created = await this.prisma.inspectionImage.create({
+      data: {
+        farmId: inspection.farmId,
+        inspectionId: inspection.id,
+        missionId: meta.missionId || null,
+        treeId: inspection.treeId,
+        uploadedById: user.id,
+        fileUrl,
+        originalName: file.originalname.slice(0, 240),
+        mimeType: file.mimetype,
+        sizeBytes: file.size,
+        source: meta.source || ImageSourceType.UPLOAD,
+        qualityStatus,
+        qualityNotes,
+      },
+    });
+
+    if (!inspection.imageRef) {
+      await this.prisma.inspection.update({
+        where: { id: inspection.id },
+        data: { imageRef: fileUrl },
+      });
+    }
+
+    await this.audit.log({
+      farmId: inspection.farmId,
+      actorId: user.id,
+      action: 'UPLOAD_INSPECTION_IMAGE',
+      resourceType: 'InspectionImage',
+      resourceId: created.id,
+      details: { inspectionId, qualityStatus, sizeBytes: file.size },
+    });
+
+    return created;
+  }
+
+  async updateImageQuality(
+    imageId: string,
+    qualityStatus: ImageQualityStatus,
+    qualityNotes: string | undefined,
+    user: AuthenticatedUser,
+  ) {
+    const existing = await this.prisma.inspectionImage.findUnique({ where: { id: imageId } });
+    if (!existing) throw new NotFoundException('صورة الفحص غير موجودة.');
+
+    await this.farmAccess.assertFarmAccess(user, existing.farmId, [
+      FarmRole.SUPERVISOR,
+      FarmRole.OWNER,
+      FarmRole.REVIEWER,
+    ]);
+
+    const updated = await this.prisma.inspectionImage.update({
+      where: { id: imageId },
+      data: {
+        qualityStatus,
+        ...(qualityNotes !== undefined ? { qualityNotes: qualityNotes.trim() } : {}),
+      },
+    });
+
+    await this.audit.log({
+      farmId: existing.farmId,
+      actorId: user.id,
+      action: 'REVIEW_IMAGE_QUALITY',
+      resourceType: 'InspectionImage',
+      resourceId: imageId,
+      details: { qualityStatus },
+    });
+
+    return updated;
   }
 }

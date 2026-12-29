@@ -7,9 +7,14 @@ import {
   CheckCircle2,
   ClipboardPlus,
   Download,
+  Droplets,
+  FlaskConical,
   Plus,
+  Radar,
   ShieldCheck,
+  Thermometer,
   Trees,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
@@ -136,6 +141,8 @@ export const ZoneAnalysisPage: React.FC = () => {
   const trees: any[] = zoneDetail?.trees || [];
   const cases: any[] = zoneDetail?.cases || [];
   const inspections: any[] = zoneDetail?.inspections || [];
+  const latestReading = zoneDetail?.sensorReadings?.[0] || null;
+  const recentMissions: any[] = zoneDetail?.droneMissions || [];
   const openCases = cases.filter((c) => c.followUpStatus !== 'CLOSED');
   const affectedTreesCount = trees.filter((t) => t.healthStatus !== 'HEALTHY').length;
   const zoneHealthScore =
@@ -488,6 +495,69 @@ export const ZoneAnalysisPage: React.FC = () => {
                   <span>إضافة ملاحظة / دليل جديد</span>
                 </Link>
               )}
+            </div>
+
+            {/* ====================================================================
+                LIVE SOIL & TELEMETRY STRIP (Exact Web 1920-6 Strip!)
+               ==================================================================== */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                gap: 12,
+                marginTop: 16,
+                paddingTop: 14,
+                borderTop: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ background: '#F2F9FD', border: '1px solid #CFE7F6', borderRadius: 12, padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#0B5D8A', fontWeight: 700 }}>
+                  <span>رطوبة التربة (%)</span>
+                  <Droplets size={16} />
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#142F20', marginTop: 4 }}>
+                  {latestReading?.soilMoisturePct != null ? `${Number(latestReading.soilMoisturePct)}%` : '—'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {latestReading ? `جودة: ${latestReading.qualityFlag}` : 'بانتظار قراءة حساس'}
+                </div>
+              </div>
+
+              <div style={{ background: '#F3FAF6', border: '1px solid #CCE8D7', borderRadius: 12, padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#0F6A38', fontWeight: 700 }}>
+                  <span>حموضة التربة pH</span>
+                  <FlaskConical size={16} />
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#142F20', marginTop: 4 }}>
+                  {latestReading?.soilPh != null ? Number(latestReading.soilPh) : '—'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>النطاق المثالي: 6.0 – 7.0</div>
+              </div>
+
+              <div style={{ background: '#FFF9EE', border: '1px solid #F6DCAA', borderRadius: 12, padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#B45F06', fontWeight: 700 }}>
+                  <span>حرارة التربة (°C)</span>
+                  <Thermometer size={16} />
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#142F20', marginTop: 4 }}>
+                  {latestReading?.soilTempC != null ? `${Number(latestReading.soilTempC)}°C` : '—'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>عمق المجس: 25–30 سم</div>
+              </div>
+
+              <div style={{ background: '#F6F4FE', border: '1px solid #DDD6FE', borderRadius: 12, padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6D28D9', fontWeight: 700 }}>
+                  <span>الملوحة EC / مهام الدرون</span>
+                  <Zap size={16} />
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#142F20', marginTop: 4 }}>
+                  {latestReading?.soilEcUsCm != null ? `${Number(latestReading.soilEcUsCm)} µS` : '—'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Radar size={12} /> {recentMissions.length} مهام مسح جوي ·{' '}
+                  <Link to="/sensors" style={{ color: '#0F6A38', fontWeight: 700 }}>إرشاد الري</Link>
+                </div>
+              </div>
             </div>
           </div>
 

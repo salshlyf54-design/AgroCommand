@@ -6,12 +6,15 @@ import { FarmAccessModule } from './common/guards/farm-access.service';
 import { HealthController } from './health.controller';
 import { AuditModule } from './infrastructure/audit/audit.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
+import { AssistantModule } from './modules/assistant/assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CasesModule } from './modules/cases/cases.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { DronesModule } from './modules/drones/drones.module';
 import { FarmsModule } from './modules/farms/farms.module';
 import { InspectionsModule } from './modules/inspections/inspections.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { SensorsModule } from './modules/sensors/sensors.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { TreesModule } from './modules/trees/trees.module';
 import { UsersModule } from './modules/users/users.module';
@@ -33,6 +36,9 @@ import { ZonesModule } from './modules/zones/zones.module';
     TasksModule,
     DashboardModule,
     ReportsModule,
+    SensorsModule,
+    DronesModule,
+    AssistantModule,
   ],
   controllers: [HealthController],
   providers: [

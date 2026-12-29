@@ -37,6 +37,7 @@ export class InspectionsRepository {
         zone: { select: { id: true, code: true, name: true } },
         tree: { select: { id: true, treeCode: true, qrCode: true, healthStatus: true } },
         inspector: { select: { id: true, fullName: true, email: true } },
+        images: { orderBy: { capturedAt: 'desc' } },
         _count: { select: { cases: true } },
       },
       orderBy: { capturedAt: 'desc' },
@@ -51,6 +52,7 @@ export class InspectionsRepository {
         zone: { select: { id: true, code: true, name: true } },
         tree: { select: { id: true, treeCode: true, qrCode: true, healthStatus: true } },
         inspector: { select: { id: true, fullName: true, email: true } },
+        images: { orderBy: { capturedAt: 'desc' } },
         cases: { select: { id: true, caseCode: true, title: true, followUpStatus: true } },
       },
     });

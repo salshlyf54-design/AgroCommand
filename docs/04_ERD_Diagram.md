@@ -1,6 +1,6 @@
 # مخطط علاقات الكيانات المحدّث — ERD (نسخة المقرر المطابقة لـPrisma)
 
-يطابق هذا المخطط ملف `backend/prisma/schema.prisma` بالكامل (13 كيانًا علاقيًا في `PostgreSQL`)، ويعالج الفجوات الثلاث الحرجة التي رُصدت في المسودات السابقة:
+يطابق هذا المخطط ملف `backend/prisma/schema.prisma` بالكامل (**20 كيانًا علاقيًا** في `PostgreSQL` — تشمل النواة التشغيلية الـ13 + 7 كيانات للتكامل الميداني: `sensor_devices` و`sensor_readings` و`weather_records` و`drone_missions` و`inspection_images` و`knowledge_articles` و`chat_messages` مع دور المراجع الزراعي `REVIEWER`)، ويعالج الفجوات الثلاث الحرجة التي رُصدت في المسودات السابقة:
 1. **إصلاح `ERD-02` (`users`):** استبدال `firebase_uid` بحقول المصادقة المحلية `email (UK)` و`password_hash` وإضافة `system_role (ADMIN|USER)` لتمثيل مدير النظام صراحةً.
 2. **إصلاح `ERD-06` (`inspections`):** إضافة `observation_text` و`symptoms[]` وقيمة `MANUAL_OBSERVATION` في `method` لتمكين تسجيل ملاحظة نصية على شجرة دون صورة.
 3. **إصلاح `ERD-07` (`agricultural_cases`):** ربط الحالة بـ`inspection_id (FK, nullable)` وجعل `diagnosis_ref` اختياريًا (لمسار توسّع الذكاء الاصطناعي لاحقًا) مع إضافة `title` و`priority` و`source_type`.
@@ -26,6 +26,15 @@ erDiagram
     agricultural_zones ||--o{ trees : "hosts"
     agricultural_zones ||--o{ inspections : "located_in"
     agricultural_zones ||--o{ agricultural_cases : "located_in"
+    agricultural_zones ||--o{ sensor_devices : "monitored_by"
+    agricultural_zones ||--o{ drone_missions : "surveyed_by"
+
+    sensor_devices ||--o{ sensor_readings : "emits"
+    farms ||--o{ weather_records : "observes"
+    inspections ||--o{ inspection_images : "attaches"
+    drone_missions ||--o{ inspection_images : "produces"
+    users ||--o{ knowledge_articles : "approves"
+    users ||--o{ chat_messages : "converses"
 
     trees ||--o{ inspections : "observed_in"
     trees ||--o{ agricultural_cases : "subject_of"
@@ -158,6 +167,68 @@ erDiagram
         uuid actor_id FK
         varchar action
         varchar resource_type
+    }
+    sensor_devices {
+        uuid id PK
+        uuid farm_id FK
+        uuid zone_id FK
+        varchar device_code UK
+        enum device_type
+        enum status
+        int depth_cm
+    }
+    sensor_readings {
+        uuid id PK
+        uuid farm_id FK
+        uuid zone_id FK
+        uuid device_id FK
+        decimal soil_moisture_pct
+        decimal soil_ph
+        decimal soil_temp_c
+        decimal soil_ec_us_cm
+        enum quality_flag
+    }
+    weather_records {
+        uuid id PK
+        uuid farm_id FK
+        enum record_type
+        decimal temp_c
+        decimal humidity_pct
+        int rain_prob_pct
+    }
+    drone_missions {
+        uuid id PK
+        varchar mission_code UK
+        uuid farm_id FK
+        uuid zone_id FK
+        uuid operator_id FK
+        boolean preflight_checked
+        enum status
+        int captured_images_count
+    }
+    inspection_images {
+        uuid id PK
+        uuid farm_id FK
+        uuid inspection_id FK
+        uuid mission_id FK
+        varchar file_url
+        enum quality_status
+    }
+    knowledge_articles {
+        uuid id PK
+        varchar code UK
+        varchar title
+        varchar scientific_source
+        int version
+        enum approval_status
+    }
+    chat_messages {
+        uuid id PK
+        uuid farm_id FK
+        uuid user_id FK
+        enum role
+        text message_text
+        jsonb citations_json
     }
 ```
 

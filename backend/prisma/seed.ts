@@ -14,6 +14,15 @@ import {
   FollowUpOutcome,
   OperationType,
   AlertStatus,
+  SensorDeviceType,
+  SensorDeviceStatus,
+  ReadingQualityFlag,
+  WeatherRecordType,
+  DroneMissionStatus,
+  ImageSourceType,
+  ImageQualityStatus,
+  ArticleApprovalStatus,
+  ChatRole,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
@@ -73,6 +82,7 @@ async function main() {
   const adminHash = await bcrypt.hash('Admin@123', 10);
   const ownerHash = await bcrypt.hash('Owner@123', 10);
   const supervisorHash = await bcrypt.hash('Super@123', 10);
+  const reviewerHash = await bcrypt.hash('Review@123', 10);
   const disabledHash = await bcrypt.hash('Disabled@123', 10);
 
   // =========================================================================
@@ -143,6 +153,19 @@ async function main() {
     },
   });
 
+  const reviewerNorth = await prisma.user.upsert({
+    where: { email: 'reviewer.north@agrocommand.local' },
+    update: {},
+    create: {
+      email: 'reviewer.north@agrocommand.local',
+      passwordHash: reviewerHash,
+      fullName: 'د. طارق الحداد — المراجع الزراعي المخوّل',
+      phone: '777000006',
+      systemRole: SystemRole.USER,
+      status: AccountStatus.ACTIVE,
+    },
+  });
+
   await prisma.user.upsert({
     where: { email: 'disabled@agrocommand.local' },
     update: {},
@@ -197,6 +220,7 @@ async function main() {
   const memberships = [
     { userId: ownerNorth.id, farmId: northFarm.id, role: FarmRole.OWNER },
     { userId: supervisorNorth.id, farmId: northFarm.id, role: FarmRole.SUPERVISOR },
+    { userId: reviewerNorth.id, farmId: northFarm.id, role: FarmRole.REVIEWER },
     { userId: ownerValley.id, farmId: valleyFarm.id, role: FarmRole.OWNER },
     { userId: supervisorValley.id, farmId: valleyFarm.id, role: FarmRole.SUPERVISOR },
   ];
@@ -1069,27 +1093,436 @@ async function main() {
     },
   });
 
+  // =========================================================================
+  // 9. Field Sensor Nodes, Soil Telemetry & Weather Records (M08)
+  // =========================================================================
+  const devSQ01 = await prisma.sensorDevice.upsert({
+    where: { deviceCode: 'SNS-SQ01-01' },
+    update: { lastSeenAt: new Date() },
+    create: {
+      farmId: northFarm.id,
+      zoneId: zoneSQ01.id,
+      deviceCode: 'SNS-SQ01-01',
+      name: 'عقدة تربة القطاع الشمالي SQ-01',
+      deviceType: SensorDeviceType.SOIL_MULTI,
+      modelName: 'DFRobot SEN0604/SEN0605 + ESP32',
+      protocol: 'RS485/Modbus-ESP32',
+      depthCm: 25,
+      batteryPct: 96,
+      status: SensorDeviceStatus.ONLINE,
+      calibrationDate: daysAgo(20),
+      lastSeenAt: new Date(),
+    },
+  });
+
+  const devSQ03 = await prisma.sensorDevice.upsert({
+    where: { deviceCode: 'SNS-SQ03-01' },
+    update: { lastSeenAt: new Date() },
+    create: {
+      farmId: northFarm.id,
+      zoneId: zoneSQ03.id,
+      deviceCode: 'SNS-SQ03-01',
+      name: 'عقدة تربة القطاع الأوسط SQ-03',
+      deviceType: SensorDeviceType.SOIL_MULTI,
+      modelName: 'DFRobot SEN0604/SEN0605 + ESP32',
+      protocol: 'RS485/Modbus-ESP32',
+      depthCm: 25,
+      batteryPct: 89,
+      status: SensorDeviceStatus.ONLINE,
+      calibrationDate: daysAgo(18),
+      lastSeenAt: new Date(),
+    },
+  });
+
+  const devSQ07 = await prisma.sensorDevice.upsert({
+    where: { deviceCode: 'SNS-SQ07-01' },
+    update: { lastSeenAt: new Date() },
+    create: {
+      farmId: northFarm.id,
+      zoneId: zoneSQ07.id,
+      deviceCode: 'SNS-SQ07-01',
+      name: 'عقدة تربة القطاع الجنوبي الغربي SQ-07',
+      deviceType: SensorDeviceType.SOIL_MULTI,
+      modelName: 'DFRobot SEN0604/SEN0605 + ESP32',
+      protocol: 'RS485/Modbus-ESP32',
+      depthCm: 30,
+      batteryPct: 84,
+      status: SensorDeviceStatus.ONLINE,
+      calibrationDate: daysAgo(15),
+      lastSeenAt: new Date(),
+    },
+  });
+
+  const devValley = await prisma.sensorDevice.upsert({
+    where: { deviceCode: 'SNS-SQ10-01' },
+    update: { lastSeenAt: new Date() },
+    create: {
+      farmId: valleyFarm.id,
+      zoneId: zoneSQ10.id,
+      deviceCode: 'SNS-SQ10-01',
+      name: 'عقدة تربة مزرعة الوادي SQ-10',
+      deviceType: SensorDeviceType.SOIL_MULTI,
+      modelName: 'DFRobot SEN0604 + ESP32',
+      protocol: 'RS485/Modbus-ESP32',
+      depthCm: 25,
+      batteryPct: 91,
+      status: SensorDeviceStatus.ONLINE,
+      calibrationDate: daysAgo(12),
+      lastSeenAt: new Date(),
+    },
+  });
+
+  const existingReadingsCount = await prisma.sensorReading.count({
+    where: { farmId: northFarm.id },
+  });
+  if (existingReadingsCount === 0) {
+    await prisma.sensorReading.createMany({
+      data: [
+        // SQ-01 readings (optimal moisture ~58%)
+        { farmId: northFarm.id, zoneId: zoneSQ01.id, deviceId: devSQ01.id, soilMoisturePct: 56.4, soilTempC: 23.8, soilPh: 6.5, soilEcUsCm: 1120, nitrogenPpm: 48, phosphorusPpm: 24, potassiumPpm: 165, airTempC: 26.2, airHumidityPct: 58, qualityFlag: ReadingQualityFlag.VALID, notes: 'قراءة صباحية مستقرة ضمن النطاق المثالي للحمضيات.', measuredAt: daysAgo(2, 7) },
+        { farmId: northFarm.id, zoneId: zoneSQ01.id, deviceId: devSQ01.id, soilMoisturePct: 59.2, soilTempC: 24.1, soilPh: 6.4, soilEcUsCm: 1145, nitrogenPpm: 49, phosphorusPpm: 25, potassiumPpm: 168, airTempC: 25.5, airHumidityPct: 60, qualityFlag: ReadingQualityFlag.VALID, notes: 'استجابة ممتازة بعد دورة الري بالتنقيط.', measuredAt: daysAgo(1, 8) },
+        { farmId: northFarm.id, zoneId: zoneSQ01.id, deviceId: devSQ01.id, soilMoisturePct: 57.8, soilTempC: 24.0, soilPh: 6.5, soilEcUsCm: 1130, nitrogenPpm: 47, phosphorusPpm: 24, potassiumPpm: 164, airTempC: 25.0, airHumidityPct: 59, qualityFlag: ReadingQualityFlag.VALID, notes: 'الرطوبة والملوحة ضمن النطاق المثالي.', measuredAt: daysAgo(0, 7) },
+
+        // SQ-03 readings (good moisture ~61%)
+        { farmId: northFarm.id, zoneId: zoneSQ03.id, deviceId: devSQ03.id, soilMoisturePct: 63.0, soilTempC: 24.4, soilPh: 6.6, soilEcUsCm: 1210, nitrogenPpm: 52, phosphorusPpm: 26, potassiumPpm: 170, airTempC: 26.8, airHumidityPct: 62, qualityFlag: ReadingQualityFlag.VALID, notes: 'توازن جيد في رطوبة القطاع الأوسط.', measuredAt: daysAgo(2, 8) },
+        { farmId: northFarm.id, zoneId: zoneSQ03.id, deviceId: devSQ03.id, soilMoisturePct: 61.5, soilTempC: 24.2, soilPh: 6.5, soilEcUsCm: 1195, nitrogenPpm: 50, phosphorusPpm: 25, potassiumPpm: 169, airTempC: 25.9, airHumidityPct: 61, qualityFlag: ReadingQualityFlag.VALID, notes: 'قراءة حديثة مستقرة.', measuredAt: daysAgo(0, 8) },
+
+        // SQ-07 readings (lower moisture ~37% + higher humidity -> triggers irrigation guidance!)
+        { farmId: northFarm.id, zoneId: zoneSQ07.id, deviceId: devSQ07.id, soilMoisturePct: 48.0, soilTempC: 25.8, soilPh: 6.8, soilEcUsCm: 1380, nitrogenPpm: 38, phosphorusPpm: 19, potassiumPpm: 142, airTempC: 27.5, airHumidityPct: 66, qualityFlag: ReadingQualityFlag.VALID, notes: 'انخفاض تدريجي في رطوبة التربة مع ارتفاع الرطوبة النسبية.', measuredAt: daysAgo(2, 9) },
+        { farmId: northFarm.id, zoneId: zoneSQ07.id, deviceId: devSQ07.id, soilMoisturePct: 41.2, soilTempC: 26.3, soilPh: 6.9, soilEcUsCm: 1420, nitrogenPpm: 36, phosphorusPpm: 18, potassiumPpm: 138, airTempC: 27.9, airHumidityPct: 64, qualityFlag: ReadingQualityFlag.VALID, notes: 'تحتاج متابعة انتظام نقاطات الري في الصف 04.', measuredAt: daysAgo(1, 9) },
+        { farmId: northFarm.id, zoneId: zoneSQ07.id, deviceId: devSQ07.id, soilMoisturePct: 37.5, soilTempC: 26.5, soilPh: 6.9, soilEcUsCm: 1440, nitrogenPpm: 35, phosphorusPpm: 18, potassiumPpm: 135, airTempC: 26.4, airHumidityPct: 63, qualityFlag: ReadingQualityFlag.VALID, notes: 'رطوبة منخفضة نسبيًا في منطقة الجذور؛ يُنصح بمراجعة جدول الري الصباحي.', measuredAt: daysAgo(0, 8) },
+
+        // Valley farm isolated sensor reading
+        { farmId: valleyFarm.id, zoneId: zoneSQ10.id, deviceId: devValley.id, soilMoisturePct: 54.0, soilTempC: 25.2, soilPh: 6.7, soilEcUsCm: 1180, nitrogenPpm: 45, phosphorusPpm: 22, potassiumPpm: 158, airTempC: 27.0, airHumidityPct: 56, qualityFlag: ReadingQualityFlag.VALID, notes: 'قراءة مزرعة الوادي المعزولة.', measuredAt: daysAgo(0, 8) },
+      ],
+    });
+  }
+
+  const existingWeatherCount = await prisma.weatherRecord.count({
+    where: { farmId: northFarm.id },
+  });
+  if (existingWeatherCount === 0) {
+    await prisma.weatherRecord.createMany({
+      data: [
+        {
+          farmId: northFarm.id,
+          recordType: WeatherRecordType.OBSERVATION,
+          source: 'محطة طقس المزرعة الشمالية',
+          tempC: 26.0,
+          humidityPct: 61.0,
+          windSpeedKmh: 11.5,
+          rainProbPct: 10,
+          rainMm: 0,
+          conditionText: 'غائم جزئيًا — مناسب للطيران والري',
+          observedAt: daysAgo(0, 8),
+          validUntil: daysFromNow(1),
+        },
+        {
+          farmId: northFarm.id,
+          recordType: WeatherRecordType.FORECAST,
+          source: 'نشرة الأرصاد الزراعية (توقّع 24 ساعة)',
+          tempC: 27.5,
+          humidityPct: 58.0,
+          windSpeedKmh: 13.0,
+          rainProbPct: 15,
+          rainMm: 0,
+          conditionText: 'مشمس معتدل',
+          observedAt: daysFromNow(1),
+          validUntil: daysFromNow(2),
+        },
+        {
+          farmId: northFarm.id,
+          recordType: WeatherRecordType.FORECAST,
+          source: 'نشرة الأرصاد الزراعية (توقّع 48 ساعة)',
+          tempC: 25.0,
+          humidityPct: 68.0,
+          windSpeedKmh: 16.0,
+          rainProbPct: 45,
+          rainMm: 4.5,
+          conditionText: 'زخات مطر خفيفة محتملة',
+          observedAt: daysFromNow(2),
+          validUntil: daysFromNow(3),
+        },
+        {
+          farmId: valleyFarm.id,
+          recordType: WeatherRecordType.OBSERVATION,
+          source: 'محطة طقس مزرعة الوادي',
+          tempC: 28.0,
+          humidityPct: 55.0,
+          windSpeedKmh: 10.0,
+          rainProbPct: 5,
+          rainMm: 0,
+          conditionText: 'صحو ومعتدل',
+          observedAt: daysAgo(0, 8),
+          validUntil: daysFromNow(1),
+        },
+      ],
+    });
+  }
+
+  // =========================================================================
+  // 10. Drone Aerial Survey Missions & Field Inspection Images (M05, M06)
+  // =========================================================================
+  await prisma.droneMission.upsert({
+    where: { missionCode: 'MSN-001' },
+    update: {},
+    create: {
+      missionCode: 'MSN-001',
+      farmId: northFarm.id,
+      zoneId: zoneSQ01.id,
+      operatorId: supervisorNorth.id,
+      droneModel: 'DJI Mavic 3 Multispectral',
+      missionTitle: 'مسح جوي دوري لصحة الغطاء الخضري — SQ-01',
+      objective: 'التحقق من انتظام النمو الخضري واكتشاف أي بؤر إجهاد مائي مبكرة.',
+      altitudeMeters: 25,
+      batteryStartPct: 96,
+      gpsSatellites: 16,
+      windOk: true,
+      preflightChecked: true,
+      status: DroneMissionStatus.COMPLETED,
+      progressPercent: 100,
+      capturedImagesCount: 18,
+      scheduledAt: daysAgo(5, 7),
+      startedAt: daysAgo(5, 7),
+      completedAt: daysAgo(5, 8),
+      notes: 'اكتمل المسح بنسبة تغطية 100% دون رصد أي إجهاد مائي في القطاع SQ-01.',
+    },
+  });
+
+  const msn002 = await prisma.droneMission.upsert({
+    where: { missionCode: 'MSN-002' },
+    update: {},
+    create: {
+      missionCode: 'MSN-002',
+      farmId: northFarm.id,
+      zoneId: zoneSQ07.id,
+      operatorId: supervisorNorth.id,
+      droneModel: 'DJI Mavic 3 Multispectral',
+      missionTitle: 'مسح جوي مركّز لبؤر التبقّع والاصفرار — SQ-07',
+      objective: 'توثيق المساحة المتأثرة في الصفين 03 و04 وتوجيه الفحص الميداني.',
+      altitudeMeters: 20,
+      batteryStartPct: 92,
+      gpsSatellites: 15,
+      windOk: true,
+      preflightChecked: true,
+      status: DroneMissionStatus.COMPLETED,
+      progressPercent: 100,
+      capturedImagesCount: 24,
+      scheduledAt: daysAgo(3, 7),
+      startedAt: daysAgo(3, 7),
+      completedAt: daysAgo(3, 8),
+      notes: 'تم رصد بؤرة تبقّع واصفرار حول الأشجار TREE-024 وTREE-026 وTREE-027 وربطها بالحالات المفتوحة.',
+    },
+  });
+
+  await prisma.droneMission.upsert({
+    where: { missionCode: 'MSN-003' },
+    update: {},
+    create: {
+      missionCode: 'MSN-003',
+      farmId: northFarm.id,
+      zoneId: zoneSQ03.id,
+      operatorId: supervisorNorth.id,
+      droneModel: 'DJI Mavic 3 Multispectral',
+      missionTitle: 'مهمة مسح متابعة بعد مكافحة البسيلا — SQ-03',
+      objective: 'التأكد من تحسّن النموات الغضّة ومراجعة تغطية القطاع الأوسط.',
+      altitudeMeters: 22,
+      batteryStartPct: 94,
+      gpsSatellites: 15,
+      windOk: true,
+      preflightChecked: true,
+      status: DroneMissionStatus.PREFLIGHT_OK,
+      progressPercent: 0,
+      capturedImagesCount: 0,
+      scheduledAt: daysFromNow(1),
+      notes: 'جاهزة للإقلاع الفوري من واجهة مهام الطيران بعد فحص الجاهزية.',
+    },
+  });
+
+  await prisma.droneMission.upsert({
+    where: { missionCode: 'MSN-201' },
+    update: {},
+    create: {
+      missionCode: 'MSN-201',
+      farmId: valleyFarm.id,
+      zoneId: zoneSQ11.id,
+      operatorId: supervisorValley.id,
+      droneModel: 'DJI Air 3 Survey Kit',
+      missionTitle: 'مسح استكشافي للمربع الغربي — مزرعة الوادي',
+      objective: 'تقييم تغطية الأشجار في SQ-11.',
+      altitudeMeters: 25,
+      batteryStartPct: 90,
+      gpsSatellites: 14,
+      windOk: true,
+      preflightChecked: false,
+      status: DroneMissionStatus.PLANNED,
+      progressPercent: 0,
+      capturedImagesCount: 0,
+      scheduledAt: daysFromNow(2),
+    },
+  });
+
+  // Seed sample inspection images linked to real observations (idempotent check)
+  const existingImagesCount = await prisma.inspectionImage.count({
+    where: { farmId: northFarm.id },
+  });
+  if (existingImagesCount === 0) {
+    await prisma.inspectionImage.createMany({
+      data: [
+        {
+          farmId: northFarm.id,
+          inspectionId: obsCanker.id,
+          missionId: msn002.id,
+          treeId: getTree('TREE-026').id,
+          uploadedById: supervisorNorth.id,
+          fileUrl: '/images/disease-canker.jpg',
+          originalName: 'SQ07-TREE026-canker-close.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 757103,
+          source: ImageSourceType.DRONE_IMPORT,
+          qualityStatus: ImageQualityStatus.APPROVED,
+          qualityNotes: 'صورة واضحة وعالية الدقة ومطابقة لنطاق الفحص الميداني.',
+          capturedAt: daysAgo(3, 8),
+        },
+        {
+          farmId: northFarm.id,
+          inspectionId: obsYellowing.id,
+          missionId: msn002.id,
+          treeId: getTree('TREE-027').id,
+          uploadedById: supervisorNorth.id,
+          fileUrl: '/images/disease-yellowing.jpg',
+          originalName: 'SQ07-TREE027-chlorosis.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 673462,
+          source: ImageSourceType.PHONE,
+          qualityStatus: ImageQualityStatus.APPROVED,
+          qualityNotes: 'إضاءة ممتازة توضّح الاصفرار بين العروق.',
+          capturedAt: daysAgo(4, 10),
+        },
+        {
+          farmId: northFarm.id,
+          inspectionId: obsPsyllid.id,
+          treeId: getTree('TREE-116').id,
+          uploadedById: supervisorNorth.id,
+          fileUrl: '/images/disease-psyllid.jpg',
+          originalName: 'SQ03-TREE116-psyllid.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 774504,
+          source: ImageSourceType.UPLOAD,
+          qualityStatus: ImageQualityStatus.APPROVED,
+          qualityNotes: 'دليل بصري معتمد لحالة البسيلا في القطاع الأوسط.',
+          capturedAt: daysAgo(2, 11),
+        },
+      ],
+    });
+  }
+
+  // =========================================================================
+  // 11. Approved Citrus Knowledge Base Articles & Welcome Chat (M10, M13)
+  // =========================================================================
+  const knowledgeArticles = [
+    {
+      code: 'KA-001',
+      title: 'تشخيص ومراجعة اصفرار أوراق الليمون (الكلوروز والتمييز عن HLB)',
+      topic: 'أمراض وأعراض الأوراق',
+      summary: 'الفرق الميداني بين اصفرار نقص الحديد/النيتروجين المتماثل والاصفرار المبرقش غير المتماثل المشتبه بارتباطه باخضرار الحمضيات.',
+      content: 'عند ملاحظة اصفرار الأوراق في الليمون: (1) افحص التماثل بين جانبي الورقة؛ فالاصفرار المتماثل مع بقاء العروق خضراء يشير غالبًا لنقص الحديد أو ارتفاع قلوية التربة (pH > 7.2). (2) افحص رطوبة منطقة الجذور وانتظام نقاطات التنقيط لاستبعاد تعفّن الجذور. (3) عند وجود تبرقش غير متماثل، افتح حالة عالية الأولوية واطلب معاينة مختص زراعي قبل أي تدخل كيميائي.',
+      scientificSource: 'UF/IFAS Florida Citrus Production Guide (2025-2026) — Visual Diagnosis Limits',
+      keywords: ['اصفرار', 'كلوروز', 'حديد', 'نيتروجين', 'HLB', 'الأوراق', 'pH'],
+      imageUrl: '/images/disease-yellowing.jpg',
+    },
+    {
+      code: 'KA-002',
+      title: 'بروتوكول التعامل الوقائي مع تبقّع وتقرّح الحمضيات (Citrus Canker)',
+      topic: 'الأمراض البكتيرية والفطرية',
+      summary: 'إجراءات العزل والتعقيم والوقاية الميدانية عند رصد بقع بنية فلينية محاطة بهالة صفراء.',
+      content: 'تتسبب بكتيريا Xanthomonas citri في بقع فلينية بارزة محاطة بهالة صفراء وتنشط مع ارتفاع الرطوبة وتناثر الماء. الإجراء الآمن: (1) تجنّب الري الرذاذي واستخدم التنقيط الأرضي فقط. (2) تعقيم مقصات التقليم بالكحول أو الكلور المخفف بين كل شجرة وأخرى. (3) توثيق الحالة ومراجعتها مع مهندس وقاية قبل اعتماد أي رش نحاسي وقائي مع إعادة الفحص بعد 7 أيام.',
+      scientificSource: 'UF/IFAS Citrus Canker IPM Protocol & FAO Plant Health Guidelines',
+      keywords: ['تبقع', 'تبقّع', 'تقرح', 'تقرّح', 'بقع', 'بكتيريا', 'نحاس', 'SQ-07'],
+      imageUrl: '/images/disease-canker.jpg',
+    },
+    {
+      code: 'KA-003',
+      title: 'إدارة صانعة أنفاق أوراق الحمضيات والتفاف النموات الغضّة',
+      topic: 'الآفات الحشرية',
+      summary: 'التعرّف على الأنفاق الفضية المتعرجة وإدارة التسميد النيتروجيني للحد من الإصابة.',
+      content: 'تهاجم يرقات Phyllocnistis citrella الأوراق الحديثة الغضّة مسببة أنفاقًا فضية والتفافًا. يُنصح بتجنب الإفراط في التسميد النيتروجيني الذي يدفع لنموات غضّة مستمرة، ومتابعة الأعداء الحيوية، وتحديد شدة الإصابة ميدانيًا على الأشجار الصغيرة أولًا قبل أي قرار مكافحة.',
+      scientificSource: 'FAO Integrated Pest Management for Citrus Orchards',
+      keywords: ['التفاف', 'صانعة', 'انفاق', 'أنفاق', 'يرقات', 'حشرة'],
+      imageUrl: '/images/disease-leafminer.jpg',
+    },
+    {
+      code: 'KA-004',
+      title: 'رصد بسيلا الحمضيات الآسيوية والحشرات القشرية والندوة العسلية',
+      topic: 'الآفات الماصّة للعصارة',
+      summary: 'أهمية الكشف المبكر عن البسيلا والمصائد الصفراء اللاصقة لمنع انتقال الأمراض الوعائية.',
+      content: 'البسيلا الآسيوية (Diaphorina citri) والحشرات القشرية تفرز ندوة عسلية قد يتبعها عفن هبابي. استخدم مصائد لاصقة صفراء لرصد الكثافة، وافحص البراعم الطرفية أسبوعيًا، وافتح حالة متابعة فورية مع مسح الأشجار المجاورة في نفس الصف.',
+      scientificSource: 'UF/IFAS Asian Citrus Psyllid Monitoring Guide',
+      keywords: ['بسيلا', 'قشرية', 'ندوة', 'عسلية', 'حشرات', 'مصائد'],
+      imageUrl: '/images/disease-psyllid.jpg',
+    },
+    {
+      code: 'KA-005',
+      title: 'إرشاد الري بالتنقيط في بساتين الليمون وفق منهجية FAO 56',
+      topic: 'الري والتربة والحساسات',
+      summary: 'عتبات رطوبة التربة المثلى للحمضيات وكيفية تفسير قراءات الحساسات والطقس قبل تعديل الري.',
+      content: 'يتراوح النطاق المرجعي الجيد لرطوبة التربة الحجمية في بساتين الليمون الطميية بين 45% و65% ودرجة الحموضة pH بين 6.0 و7.0 والتوصيل الكهربائي EC أقل من 1600 µS/cm. عند هبوط الرطوبة دون 42% مع عدم توقع أمطار > 5 ملم، يُوصى بزيادة مدة الري الصباحي وفحص ضغط نقاطات التنقيط. وعند تضارب القراءات أو قِدَمها (> 24 ساعة)، تُفتح مهمة تحقق ميداني قبل تعديل الجدول.',
+      scientificSource: 'FAO Irrigation and Drainage Paper No. 56 (Allen et al.) — Chapter 8',
+      keywords: ['ري', 'رطوبة', 'تربة', 'حساس', 'حساسات', 'ذبول', 'جفاف', 'تنقيط', 'FAO', 'مطر', 'طقس', 'EC'],
+      imageUrl: '/images/disease-wilting.jpg',
+    },
+    {
+      code: 'KA-006',
+      title: 'بروتوكول المسح الجوي بالدرون وفحص الجاهزية قبل الإقلاع',
+      topic: 'المسح الجوي بالدرون',
+      summary: 'معايير السلامة الميدانية (البطارية، الأقمار GPS، سرعة الرياح) لرفع جودة الصور الجوية.',
+      content: 'قبل بدء أي مهمة مسح جوي بالدرون يجب التحقق من: (1) شحن البطارية >= 40% (يفضّل > 80%). (2) استقرار إشارة GPS بـ 8 أقمار على الأقل. (3) سرعة رياح آمنة (< 25 كم/س) وإضاءة صباحية معتدلة لتقليل الظلال الحادة. تُستخدم الصور الجوية لتحديد بؤر الاشتباه وتوجيه الفحص القريب بالعين أو الهاتف.',
+      scientificSource: 'AgroCommand Field Survey & DJI Agricultural Safety Guidelines',
+      keywords: ['درون', 'طائرة', 'طيران', 'مسح', 'جوي', 'مهمة', 'جاهزية', 'بطارية', 'GPS'],
+      imageUrl: '/images/orchard-plot.jpg',
+    },
+  ];
+
+  for (const art of knowledgeArticles) {
+    await prisma.knowledgeArticle.upsert({
+      where: { code: art.code },
+      update: {
+        title: art.title,
+        summary: art.summary,
+        content: art.content,
+        keywords: art.keywords,
+        imageUrl: art.imageUrl,
+      },
+      create: {
+        ...art,
+        version: 1,
+        approvalStatus: ArticleApprovalStatus.APPROVED,
+        approvedById: reviewerNorth.id,
+      },
+    });
+  }
+
   // Ensure initial audit log exists once
   const existingAudit = await prisma.auditLog.findFirst({
-    where: { action: 'SEED_DEFAULT_DATA_V2' },
+    where: { action: 'SEED_DEFAULT_DATA_V3' },
   });
   if (!existingAudit) {
     await prisma.auditLog.create({
       data: {
         farmId: northFarm.id,
         actorId: admin.id,
-        action: 'SEED_DEFAULT_DATA_V2',
+        action: 'SEED_DEFAULT_DATA_V3',
         resourceType: 'Farm',
         resourceId: northFarm.id,
         details: {
-          message: 'تهيئة القيم الافتراضية الكاملة (مزرعتان، 5 قطاعات، 27 شجرة، 10 ملاحظات، 6 حالات، 6 مهام، 5 تقارير/عمليات)',
+          message: 'تهيئة البيانات الكاملة: الحساسات والتربة والطقس ومهام الدرون وصور الفحص وقاعدة المعرفة والمراجع الزراعي',
           obsRefs: [obsHealthy1.id, obsLeafMiner.id, obsYellowing.id, obsCanker.id, obsPsyllid.id, obsWilting.id],
         },
       },
     });
   }
 
-  console.log('Comprehensive AgroCommand default seed completed successfully.');
+  console.log('Comprehensive AgroCommand default seed (v3 with Sensors, Drones, Images, Knowledge & Reviewer) completed successfully.');
 }
 
 main()

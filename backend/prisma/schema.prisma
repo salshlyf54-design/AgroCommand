@@ -25,6 +25,7 @@ enum AccountStatus {
 enum FarmRole {
   OWNER
   SUPERVISOR
+  REVIEWER
 }
 
 enum MembershipStatus {
@@ -105,6 +106,62 @@ enum AlertStatus {
   ESCALATED
 }
 
+enum SensorDeviceType {
+  SOIL_MULTI
+  WEATHER_STATION
+  IRRIGATION_FLOW
+}
+
+enum SensorDeviceStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  DISABLED
+}
+
+enum ReadingQualityFlag {
+  VALID
+  STALE
+  OUTLIER
+  UNVERIFIED
+}
+
+enum WeatherRecordType {
+  OBSERVATION
+  FORECAST
+}
+
+enum DroneMissionStatus {
+  PLANNED
+  PREFLIGHT_OK
+  IN_FLIGHT
+  COMPLETED
+  ABORTED
+}
+
+enum ImageSourceType {
+  UPLOAD
+  DRONE_IMPORT
+  PHONE
+}
+
+enum ImageQualityStatus {
+  APPROVED
+  NEEDS_RETAKE
+  OUT_OF_SCOPE
+}
+
+enum ArticleApprovalStatus {
+  DRAFT
+  APPROVED
+  ARCHIVED
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
 // =============================================================================
 // 1. Identity, Users & Farm Access Control (M01)
 // =============================================================================
@@ -130,8 +187,13 @@ model User {
   followUpReviews     FollowUpReview[]  @relation("FollowUpReviewer")
   farmOperations      FarmOperation[]   @relation("OperationExecutor")
   acknowledgedAlerts  Alert[]           @relation("AlertAcknowledger")
+  assignedAlerts      Alert[]           @relation("AlertAssignee")
   reports             Report[]          @relation("ReportCreator")
   auditLogs           AuditLog[]        @relation("AuditActor")
+  droneMissions       DroneMission[]    @relation("MissionOperator")
+  uploadedImages      InspectionImage[] @relation("ImageUploader")
+  approvedArticles    KnowledgeArticle[] @relation("ArticleApprover")
+  chatMessages        ChatMessage[]     @relation("ChatAuthor")
 
   @@map("users")
 }
@@ -184,6 +246,12 @@ model Farm {
   alerts          Alert[]
   reports         Report[]
   auditLogs       AuditLog[]
+  sensorDevices   SensorDevice[]
+  sensorReadings  SensorReading[]
+  weatherRecords  WeatherRecord[]
+  droneMissions   DroneMission[]
+  inspectionImages InspectionImage[]
+  chatMessages    ChatMessage[]
 
   @@index([ownerId])
   @@map("farms")
@@ -204,6 +272,9 @@ model AgriculturalZone {
   inspections Inspection[]
   cases       AgriculturalCase[]
   operations  FarmOperation[]
+  sensorDevices  SensorDevice[]
+  sensorReadings SensorReading[]
+  droneMissions  DroneMission[]
 
   @@unique([farmId, code])
   @@index([farmId])
@@ -230,6 +301,7 @@ model Tree {
   inspections Inspection[]
   cases       AgriculturalCase[]
   operations  FarmOperation[]
+  images      InspectionImage[]
 
   @@unique([farmId, treeCode])
   @@index([farmId, zoneId])
@@ -263,6 +335,7 @@ model Inspection {
   cases            AgriculturalCase[]
   beforeFollowUps  FollowUpReview[]   @relation("BeforeInspection")
   afterFollowUps   FollowUpReview[]   @relation("AfterInspection")
+  images           InspectionImage[]
 
   @@index([farmId, capturedAt])
   @@index([treeId])
@@ -417,12 +490,15 @@ model Alert {
   reason           String
   priority         PriorityLevel @default(MEDIUM)
   status           AlertStatus   @default(UNREAD)
+  assignedToId     String?       @map("assigned_to_id") @db.Uuid
+  escalatedAt      DateTime?     @map("escalated_at")
   acknowledgedById String?       @map("acknowledged_by_id") @db.Uuid
   acknowledgedAt   DateTime?     @map("acknowledged_at")
   createdAt        DateTime      @default(now()) @map("created_at")
 
   farm           Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
   case           AgriculturalCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  assignedTo     User?             @relation("AlertAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   acknowledgedBy User?             @relation("AlertAcknowledger", fields: [acknowledgedById], references: [id], onDelete: SetNull)
 
   @@index([farmId, status])
@@ -440,6 +516,8 @@ model Report {
   periodStart  DateTime? @map("period_start")
   periodEnd    DateTime? @map("period_end")
   snapshotJson Json      @map("snapshot_json")
+  sharedCount  Int       @default(0) @map("shared_count")
+  lastSharedAt DateTime? @map("last_shared_at")
   createdAt    DateTime  @default(now()) @map("created_at")
 
   farm      Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
@@ -466,4 +544,189 @@ model AuditLog {
   @@index([farmId, createdAt])
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+// =============================================================================
+// 6. Field Sensors, Soil Telemetry & Weather (M08 — FR-17, FR-18, FR-27, FR-33, FR-41)
+// =============================================================================
+
+model SensorDevice {
+  id              String             @id @default(uuid()) @db.Uuid
+  farmId          String             @map("farm_id") @db.Uuid
+  zoneId          String             @map("zone_id") @db.Uuid
+  deviceCode      String             @unique @map("device_code") @db.VarChar(64)
+  name            String             @db.VarChar(150)
+  deviceType      SensorDeviceType   @default(SOIL_MULTI) @map("device_type")
+  modelName       String?            @map("model_name") @db.VarChar(120)
+  protocol        String?            @default("RS485/Modbus-ESP32") @db.VarChar(80)
+  depthCm         Int?               @map("depth_cm")
+  batteryPct      Int?               @default(94) @map("battery_pct")
+  status          SensorDeviceStatus @default(ONLINE)
+  calibrationDate DateTime?          @map("calibration_date")
+  lastSeenAt      DateTime?          @map("last_seen_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  farm     Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone     AgriculturalZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  readings SensorReading[]
+
+  @@index([farmId, zoneId])
+  @@map("sensor_devices")
+}
+
+model SensorReading {
+  id              String             @id @default(uuid()) @db.Uuid
+  farmId          String             @map("farm_id") @db.Uuid
+  zoneId          String             @map("zone_id") @db.Uuid
+  deviceId        String             @map("device_id") @db.Uuid
+  soilMoisturePct Decimal?           @map("soil_moisture_pct") @db.Decimal(5, 2)
+  soilTempC       Decimal?           @map("soil_temp_c") @db.Decimal(5, 2)
+  soilPh          Decimal?           @map("soil_ph") @db.Decimal(4, 2)
+  soilEcUsCm      Decimal?           @map("soil_ec_us_cm") @db.Decimal(8, 2)
+  nitrogenPpm     Decimal?           @map("nitrogen_ppm") @db.Decimal(7, 2)
+  phosphorusPpm   Decimal?           @map("phosphorus_ppm") @db.Decimal(7, 2)
+  potassiumPpm    Decimal?           @map("potassium_ppm") @db.Decimal(7, 2)
+  airTempC        Decimal?           @map("air_temp_c") @db.Decimal(5, 2)
+  airHumidityPct  Decimal?           @map("air_humidity_pct") @db.Decimal(5, 2)
+  qualityFlag     ReadingQualityFlag @default(VALID) @map("quality_flag")
+  notes           String?
+  measuredAt      DateTime           @default(now()) @map("measured_at")
+  receivedAt      DateTime           @default(now()) @map("received_at")
+
+  farm   Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone   AgriculturalZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  device SensorDevice     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, zoneId, measuredAt])
+  @@index([deviceId, measuredAt])
+  @@map("sensor_readings")
+}
+
+model WeatherRecord {
+  id            String            @id @default(uuid()) @db.Uuid
+  farmId        String            @map("farm_id") @db.Uuid
+  recordType    WeatherRecordType @default(OBSERVATION) @map("record_type")
+  source        String            @default("محطة طقس المزرعة / الأرصاد") @db.VarChar(120)
+  tempC         Decimal           @map("temp_c") @db.Decimal(5, 2)
+  humidityPct   Decimal           @map("humidity_pct") @db.Decimal(5, 2)
+  windSpeedKmh  Decimal?          @map("wind_speed_kmh") @db.Decimal(5, 2)
+  rainProbPct   Int?              @default(0) @map("rain_prob_pct")
+  rainMm        Decimal?          @default(0) @map("rain_mm") @db.Decimal(6, 2)
+  conditionText String            @map("condition_text") @db.VarChar(100)
+  observedAt    DateTime          @default(now()) @map("observed_at")
+  validUntil    DateTime?         @map("valid_until")
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, recordType, observedAt])
+  @@map("weather_records")
+}
+
+// =============================================================================
+// 7. Drone Aerial Survey Missions & Field Inspection Images (M05, M06 — FR-07..12)
+// =============================================================================
+
+model DroneMission {
+  id                  String             @id @default(uuid()) @db.Uuid
+  missionCode         String             @unique @map("mission_code") @db.VarChar(32)
+  farmId              String             @map("farm_id") @db.Uuid
+  zoneId              String             @map("zone_id") @db.Uuid
+  operatorId          String             @map("operator_id") @db.Uuid
+  droneModel          String             @default("DJI Mavic 3 Multispectral") @map("drone_model") @db.VarChar(120)
+  missionTitle        String             @map("mission_title") @db.VarChar(200)
+  objective           String?
+  altitudeMeters      Int                @default(25) @map("altitude_meters")
+  batteryStartPct     Int                @default(92) @map("battery_start_pct")
+  gpsSatellites       Int                @default(14) @map("gps_satellites")
+  windOk              Boolean            @default(true) @map("wind_ok")
+  preflightChecked    Boolean            @default(false) @map("preflight_checked")
+  status              DroneMissionStatus @default(PLANNED)
+  progressPercent     Int                @default(0) @map("progress_percent")
+  capturedImagesCount Int                @default(0) @map("captured_images_count")
+  scheduledAt         DateTime           @default(now()) @map("scheduled_at")
+  startedAt           DateTime?          @map("started_at")
+  completedAt         DateTime?          @map("completed_at")
+  notes               String?
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  farm     Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone     AgriculturalZone  @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  operator User              @relation("MissionOperator", fields: [operatorId], references: [id])
+  images   InspectionImage[]
+
+  @@index([farmId, status])
+  @@map("drone_missions")
+}
+
+model InspectionImage {
+  id            String             @id @default(uuid()) @db.Uuid
+  farmId        String             @map("farm_id") @db.Uuid
+  inspectionId  String             @map("inspection_id") @db.Uuid
+  missionId     String?            @map("mission_id") @db.Uuid
+  treeId        String?            @map("tree_id") @db.Uuid
+  uploadedById  String             @map("uploaded_by_id") @db.Uuid
+  fileUrl       String             @map("file_url") @db.VarChar(512)
+  originalName  String             @map("original_name") @db.VarChar(255)
+  mimeType      String             @map("mime_type") @db.VarChar(80)
+  sizeBytes     Int                @default(0) @map("size_bytes")
+  source        ImageSourceType    @default(UPLOAD)
+  qualityStatus ImageQualityStatus @default(APPROVED) @map("quality_status")
+  qualityNotes  String?            @map("quality_notes")
+  capturedAt    DateTime           @default(now()) @map("captured_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  farm       Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  inspection Inspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  mission    DroneMission? @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  tree       Tree?         @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  uploadedBy User          @relation("ImageUploader", fields: [uploadedById], references: [id])
+
+  @@index([farmId, inspectionId])
+  @@map("inspection_images")
+}
+
+// =============================================================================
+// 8. Agronomy Knowledge Base & Grounded Arabic Assistant (M10, M13 — FR-32, FR-44)
+// =============================================================================
+
+model KnowledgeArticle {
+  id               String                @id @default(uuid()) @db.Uuid
+  code             String                @unique @db.VarChar(40)
+  title            String                @db.VarChar(200)
+  topic            String                @db.VarChar(100)
+  crop             String                @default("الليمون والحمضيات") @db.VarChar(100)
+  summary          String
+  content          String
+  scientificSource String                @map("scientific_source") @db.VarChar(255)
+  version          Int                   @default(1)
+  approvalStatus   ArticleApprovalStatus @default(APPROVED) @map("approval_status")
+  keywords         String[]              @default([])
+  imageUrl         String?               @map("image_url") @db.VarChar(512)
+  approvedById     String?               @map("approved_by_id") @db.Uuid
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  approvedBy User? @relation("ArticleApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([approvalStatus, topic])
+  @@map("knowledge_articles")
+}
+
+model ChatMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  farmId        String?  @map("farm_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  role          ChatRole
+  messageText   String   @map("message_text")
+  citationsJson Json?    @map("citations_json")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  farm Farm? @relation(fields: [farmId], references: [id], onDelete: SetNull)
+  user User  @relation("ChatAuthor", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("chat_messages")
 }

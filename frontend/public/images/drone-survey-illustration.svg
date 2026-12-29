@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D3522"/>
+      <stop offset="100%" stop-color="#1B6E3E"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#38D39F" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38D39F" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCEAE2"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="20" fill="url(#sky)"/>
+  <!-- Orchard grid lines -->
+  <g opacity="0.22" stroke="#9BE7C4" stroke-width="1.2" stroke-dasharray="6 6">
+    <line x1="40" y1="265" x2="600" y2="265"/>
+    <line x1="20" y1="300" x2="620" y2="300"/>
+    <line x1="0" y1="338" x2="640" y2="338"/>
+    <line x1="120" y1="240" x2="70" y2="355"/>
+    <line x1="240" y1="240" x2="215" y2="355"/>
+    <line x1="360" y1="240" x2="385" y2="355"/>
+    <line x1="480" y1="240" x2="535" y2="355"/>
+  </g>
+  <!-- Lemon tree canopies -->
+  <g>
+    <circle cx="115" cy="292" r="24" fill="#1C7C42"/>
+    <circle cx="122" cy="286" r="16" fill="#26A258"/>
+    <circle cx="112" cy="289" r="3.5" fill="#FFE166"/>
+    <circle cx="127" cy="295" r="3.2" fill="#FFE166"/>
+    <circle cx="240" cy="292" r="26" fill="#1C7C42"/>
+    <circle cx="245" cy="285" r="17" fill="#26A258"/>
+    <circle cx="236" cy="290" r="3.8" fill="#FFE166"/>
+    <circle cx="385" cy="292" r="25" fill="#1C7C42"/>
+    <circle cx="390" cy="285" r="17" fill="#2BB264"/>
+    <circle cx="382" cy="289" r="3.5" fill="#FFE166"/>
+    <circle cx="515" cy="292" r="24" fill="#1C7C42"/>
+    <circle cx="520" cy="286" r="16" fill="#26A258"/>
+    <circle cx="512" cy="290" r="3.5" fill="#FFE166"/>
+  </g>
+  <!-- Multispectral scan cone -->
+  <polygon points="320,164 175,325 465,325" fill="url(#beam)"/>
+  <path d="M210 296 Q320 278 430 296" stroke="#38D39F" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+  <!-- Flight path curve -->
+  <path d="M70 112 C160 64, 240 165, 320 120 C400 75, 480 140, 575 88" stroke="#FFE166" stroke-width="2.2" stroke-dasharray="7 6" fill="none" opacity="0.7"/>
+  <circle cx="70" cy="112" r="5" fill="#FFE166"/>
+  <circle cx="575" cy="88" r="5" fill="#38D39F"/>
+  <!-- Quadcopter Drone -->
+  <g transform="translate(320,122)">
+    <!-- Arms -->
+    <line x1="-88" y1="-16" x2="88" y2="-16" stroke="#C5DFD0" stroke-width="7" stroke-linecap="round"/>
+    <line x1="-70" y1="8" x2="70" y2="8" stroke="#9AC2AC" stroke-width="5" stroke-linecap="round"/>
+    <!-- Rotors -->
+    <ellipse cx="-92" cy="-24" rx="34" ry="7" fill="#38D39F" fill-opacity="0.35" stroke="#8EF0C6" stroke-width="1.5"/>
+    <ellipse cx="92" cy="-24" rx="34" ry="7" fill="#38D39F" fill-opacity="0.35" stroke="#8EF0C6" stroke-width="1.5"/>
+    <ellipse cx="-72" cy="1" rx="26" ry="5.5" fill="#38D39F" fill-opacity="0.28" stroke="#8EF0C6" stroke-width="1.2"/>
+    <ellipse cx="72" cy="1" rx="26" ry="5.5" fill="#38D39F" fill-opacity="0.28" stroke="#8EF0C6" stroke-width="1.2"/>
+    <!-- Central body -->
+    <rect x="-42" y="-22" width="84" height="32" rx="14" fill="url(#body)"/>
+    <rect x="-22" y="-15" width="44" height="10" rx="5" fill="#1B8244"/>
+    <circle cx="-26" cy="-10" r="3" fill="#38D39F"/>
+    <circle cx="26" cy="-10" r="3" fill="#FFE166"/>
+    <!-- Gimbal Camera -->
+    <rect x="-14" y="10" width="28" height="24" rx="8" fill="#112E1F"/>
+    <circle cx="0" cy="23" r="8" fill="#0B1F15" stroke="#38D39F" stroke-width="2"/>
+    <circle cx="0" cy="23" r="3.5" fill="#38D39F"/>
+  </g>
+  <!-- Telemetry radar circles -->
+  <circle cx="320" cy="122" r="66" stroke="#38D39F" stroke-opacity="0.25" stroke-width="1.2" fill="none"/>
+  <circle cx="320" cy="122" r="102" stroke="#38D39F" stroke-opacity="0.14" stroke-width="1.2" fill="none"/>
+</svg>

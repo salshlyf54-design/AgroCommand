@@ -54,6 +54,29 @@ async function request<T>(
   return data as T;
 }
 
+async function uploadForm<T>(path: string, formData: FormData): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    const rawMsg = data?.message;
+    const msg = Array.isArray(rawMsg)
+      ? rawMsg.join(' — ')
+      : rawMsg || `تعذّر رفع الملف (رمز ${response.status}).`;
+    throw new ApiError(msg, response.status);
+  }
+  return data as T;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
@@ -61,4 +84,5 @@ export const api = {
   patch: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: <T>(path: string, formData: FormData) => uploadForm<T>(path, formData),
 };

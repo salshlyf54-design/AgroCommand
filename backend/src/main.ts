@@ -1,11 +1,18 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import * as express from 'express';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+
+  const uploadsDir = path.join(process.cwd(), 'uploads', 'inspections');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
   const corsOrigins = (config.get<string>('CORS_ORIGIN') || 'http://localhost:3000')
     .split(',')

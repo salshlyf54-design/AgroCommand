@@ -6,13 +6,13 @@
 
 | نوع الاختبار | الأداة / السكربت | عدد الحالات | النتيجة الفعلية |
 |---|---|---:|---|
-| **اختبارات الوحدات (Unit Tests)** | `npm.cmd test` (`Jest`) | 5 | ✅ **5/5 PASS** |
+| **اختبارات الوحدات (Unit Tests)** | `npm.cmd test` (`Jest`) | 10 | ✅ **10/10 PASS** (المصادقة، الحالات، إرشاد الري `FAO 56`، وجاهزية الدرون) |
 | **اختبارات التكامل والوظائف والأمان (E2E/Integration)** | `npm.cmd run test:e2e` (`Jest + Supertest`) | 16 | ✅ **16/16 PASS** |
 | **الاختبار الحي عبر الوكيل `Nginx -> NestJS -> PostgreSQL`** | `node scripts/verify-api.mjs` | 18 | ✅ **18/18 PASS** |
 | **اختبار استمرارية قاعدة البيانات بعد إعادة تشغيل الخادم وإغلاق الحالة** | `scripts/verify-persistence.ps1` (`docker compose restart backend`) | 5 | ✅ **5/5 PASS** |
 | **اختبار بناء TypeScript وإنتاج الحزم** | `backend: nest build` و`frontend: tsc && vite build` | 2 | ✅ **2/2 PASS** |
-| **الاختبار الحي للواجهات المُعاد تصميمها وأطلس الصور والتحليلات الحية** | `node scripts/verify-ui-and-analytics.mjs` | 22 | ✅ **22/22 PASS** |
-| **مجموعة اختبارات Postman الجاهزة للاستيراد** | `postman/AgroCommand_SE_Course.postman_collection.json` | 19 طلبًا | ✅ مهيّأة ومطابقة للنقاط المنفّذة |
+| **الاختبار الحي للواجهات المُعاد تصميمها وأطلس الصور والتحليلات الحية** | `node scripts/verify-ui-and-analytics.mjs` | 35+ | ✅ **PASS** (الواجهات الـ7، الصور والرسوم الـ12، الحساسات والري `FAO 56`، الدرون، رفع الصور، المساعد العربي، تصدير `CSV`، ودور المراجع) |
+| **مجموعة اختبارات Postman الجاهزة للاستيراد** | `postman/AgroCommand_SE_Course.postman_collection.json` | 24 طلبًا | ✅ مهيّأة ومطابقة للنقاط المنفّذة |
 
 ## 2. جدول حالات الاختبار (النتائج المتوقعة مقابل الفعلية)
 

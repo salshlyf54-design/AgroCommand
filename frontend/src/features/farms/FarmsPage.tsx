@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Trash2, Edit3, Eye, MapPin } from 'lucide-react';
+import { Plus, Search, Trash2, Edit3, Eye, MapPin, QrCode } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { api, ApiError } from '../../services/api';
 import { Modal } from '../../shared/components/Modal';
+import { QrCodeCardModal } from '../../shared/components/QrCodeCard';
 import { HealthBadge, formatDateAr } from '../../shared/components/StatusBadge';
 import { FarmSummary, HealthStatus, TreeRecord, ZoneRecord } from '../../types/domain';
 
@@ -57,6 +58,7 @@ export const FarmsPage: React.FC = () => {
   });
 
   const [treeDetail, setTreeDetail] = useState<any | null>(null);
+  const [qrTree, setQrTree] = useState<TreeRecord | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -452,6 +454,9 @@ export const FarmsPage: React.FC = () => {
                     <td>{t._count?.inspections ?? 0} ملاحظة · {t._count?.cases ?? 0} حالة</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQrTree(t)} title="عرض وطباعة بطاقة QR">
+                          <QrCode size={14} /> QR
+                        </button>
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => openTreeDetail(t.id)}>
                           <Eye size={14} /> سجلها
                         </button>
@@ -667,6 +672,8 @@ export const FarmsPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <QrCodeCardModal tree={qrTree} onClose={() => setQrTree(null)} />
     </div>
   );
 };

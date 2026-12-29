@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import {
   AlertStatus,
   CaseFollowUpStatus,
+  DroneMissionStatus,
   HealthStatus,
+  SensorDeviceStatus,
   SystemRole,
   TaskStatus,
+  WeatherRecordType,
 } from '@prisma/client';
 import { FarmAccessService } from '../../../common/guards/farm-access.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
@@ -67,6 +70,11 @@ export class DashboardService {
       last7dInspections,
       last7dCases,
       allObservationsForAtlas,
+      sensorDevices,
+      latestSensorReadings,
+      latestWeather,
+      droneMissions,
+      priorityTrees,
     ] = await Promise.all([
       user.systemRole === SystemRole.ADMIN ? this.prisma.user.count() : Promise.resolve(null),
       this.prisma.farm.count({ where: farmEntityFilter }),
@@ -189,6 +197,45 @@ export class DashboardService {
         where: farmFilter,
         select: { observationText: true, symptoms: true },
       }),
+      this.prisma.sensorDevice.findMany({
+        where: farmFilter,
+        select: { id: true, zoneId: true, status: true, lastSeenAt: true },
+      }),
+      this.prisma.sensorReading.findMany({
+        where: farmFilter,
+        orderBy: { measuredAt: 'desc' },
+        take: 25,
+        select: {
+          zoneId: true,
+          soilMoisturePct: true,
+          soilPh: true,
+          soilTempC: true,
+          airHumidityPct: true,
+          qualityFlag: true,
+          measuredAt: true,
+        },
+      }),
+      this.prisma.weatherRecord.findFirst({
+        where: { ...farmFilter, recordType: WeatherRecordType.OBSERVATION },
+        orderBy: { observedAt: 'desc' },
+      }),
+      this.prisma.droneMission.findMany({
+        where: farmFilter,
+        select: { id: true, missionCode: true, status: true, capturedImagesCount: true },
+      }),
+      this.prisma.tree.findMany({
+        where: {
+          ...farmFilter,
+          healthStatus: { in: [HealthStatus.CRITICAL, HealthStatus.WARNING, HealthStatus.ATTENTION] },
+        },
+        include: {
+          zone: { select: { id: true, code: true, name: true } },
+          farm: { select: { id: true, name: true } },
+          _count: { select: { cases: true, inspections: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 6,
+      }),
     ]);
 
     const totalTrees = allTrees.length;
@@ -266,6 +313,120 @@ export class DashboardService {
       };
     });
 
+    // Latest soil telemetry per zone from PostgreSQL
+    const latestSoilByZone = new Map<
+      string,
+      { soilMoisturePct: number | null; soilPh: number | null; soilTempC: number | null; measuredAt: Date }
+    >();
+    for (const r of latestSensorReadings) {
+      if (!latestSoilByZone.has(r.zoneId)) {
+        latestSoilByZone.set(r.zoneId, {
+          soilMoisturePct: r.soilMoisturePct !== null ? Number(r.soilMoisturePct) : null,
+          soilPh: r.soilPh !== null ? Number(r.soilPh) : null,
+          soilTempC: r.soilTempC !== null ? Number(r.soilTempC) : null,
+          measuredAt: r.measuredAt,
+        });
+      }
+    }
+
+    const moistureVals = Array.from(latestSoilByZone.values())
+      .map((x) => x.soilMoisturePct)
+      .filter((v): v is number => v !== null);
+    const avgSoilMoisturePct =
+      moistureVals.length > 0
+        ? Math.round((moistureVals.reduce((a, b) => a + b, 0) / moistureVals.length) * 10) / 10
+        : null;
+
+    const phVals = Array.from(latestSoilByZone.values())
+      .map((x) => x.soilPh)
+      .filter((v): v is number => v !== null);
+    const avgSoilPh =
+      phVals.length > 0
+        ? Math.round((phVals.reduce((a, b) => a + b, 0) / phVals.length) * 100) / 100
+        : null;
+
+    const enrichedZones = zonesBreakdown.map((z) => {
+      const zTreesCount = z.trees.length;
+      const zInspected = inspectedByZone.get(z.id) ?? 0;
+      const zCoverage =
+        zTreesCount > 0 ? Math.round((zInspected / zTreesCount) * 1000) / 10 : 0;
+      const zHealthScore =
+        zTreesCount > 0
+          ? Math.round(
+              z.trees.reduce((acc, t) => acc + HEALTH_WEIGHT[t.healthStatus], 0) /
+                zTreesCount,
+            )
+          : 100;
+      const healthyTreesCount = z.trees.filter(
+        (t) => t.healthStatus === HealthStatus.HEALTHY,
+      ).length;
+      const soil = latestSoilByZone.get(z.id);
+      return {
+        id: z.id,
+        farmId: z.farmId,
+        code: z.code,
+        name: z.name,
+        farmName: z.farm.name,
+        areaSqm: z.areaSqm ? Number(z.areaSqm) : null,
+        soilType: z.soilType,
+        treesCount: zTreesCount,
+        healthyTreesCount,
+        inspectedTreesCount: zInspected,
+        coveragePercent: zCoverage,
+        healthScorePercent: zHealthScore,
+        inspectionsCount: z._count.inspections,
+        openCasesCount: z.cases.length,
+        latestSoilMoisturePct: soil?.soilMoisturePct ?? null,
+        latestSoilPh: soil?.soilPh ?? null,
+        latestSoilTempC: soil?.soilTempC ?? null,
+      };
+    });
+
+    // Spatial Case Clustering indicator (FR-40) — guides field inspection without claiming disease spread
+    const spatialClusters = [...enrichedZones]
+      .filter((z) => z.openCasesCount > 0)
+      .sort((a, b) => b.openCasesCount - a.openCasesCount || a.healthScorePercent - b.healthScorePercent)
+      .map((z) => ({
+        zoneId: z.id,
+        zoneCode: z.code,
+        zoneName: z.name,
+        openCasesCount: z.openCasesCount,
+        healthScorePercent: z.healthScorePercent,
+        soilMoisturePct: z.latestSoilMoisturePct,
+        clusterLevel:
+          z.openCasesCount >= 3 || z.healthScorePercent < 78
+            ? 'HIGH'
+            : z.openCasesCount >= 2
+            ? 'MEDIUM'
+            : 'LOW',
+      }));
+
+    // Suggested Field Inspection Priority Queue (FR-36)
+    const statusWeight: Record<HealthStatus, number> = {
+      CRITICAL: 4,
+      WARNING: 3,
+      ATTENTION: 2,
+      HEALTHY: 1,
+    };
+    const inspectionPriorities = [...priorityTrees]
+      .sort((a, b) => statusWeight[b.healthStatus] - statusWeight[a.healthStatus])
+      .slice(0, 5)
+      .map((t) => ({
+        treeId: t.id,
+        treeCode: t.treeCode,
+        zoneId: t.zone.id,
+        zoneCode: t.zone.code,
+        farmName: t.farm.name,
+        healthStatus: t.healthStatus,
+        casesCount: t._count.cases,
+        reason:
+          t.healthStatus === HealthStatus.CRITICAL
+            ? 'حالة حرجة تتطلب أولوية فحص ميداني فورية'
+            : t.healthStatus === HealthStatus.WARNING
+            ? 'أعراض نشطة تستدعي متابعة ومقارنة ميدانية'
+            : 'تحتاج فحصًا وقائيًا للتأكد من استقرار النمو',
+      }));
+
     return {
       generatedAt: new Date().toISOString(),
       metrics: {
@@ -285,42 +446,34 @@ export class DashboardService {
         overdueTasksCount,
         unreadAlertsCount,
       },
+      soilAndWeather: {
+        avgSoilMoisturePct,
+        avgSoilPh,
+        onlineSensorsCount: sensorDevices.filter((d) => d.status === SensorDeviceStatus.ONLINE).length,
+        totalSensorsCount: sensorDevices.length,
+        currentWeather: latestWeather
+          ? {
+              tempC: Number(latestWeather.tempC),
+              humidityPct: Number(latestWeather.humidityPct),
+              windSpeedKmh: latestWeather.windSpeedKmh !== null ? Number(latestWeather.windSpeedKmh) : null,
+              rainProbPct: latestWeather.rainProbPct ?? 0,
+              conditionText: latestWeather.conditionText,
+              observedAt: latestWeather.observedAt,
+            }
+          : null,
+        totalDroneMissions: droneMissions.length,
+        activeDroneMissions: droneMissions.filter(
+          (m) => m.status === DroneMissionStatus.IN_FLIGHT || m.status === DroneMissionStatus.PREFLIGHT_OK,
+        ).length,
+        completedDroneMissions: droneMissions.filter((m) => m.status === DroneMissionStatus.COMPLETED).length,
+      },
       healthDistribution,
       ageDistribution,
       sevenDayTrend,
       diseaseAtlas,
-      zonesBreakdown: zonesBreakdown.map((z) => {
-        const zTreesCount = z.trees.length;
-        const zInspected = inspectedByZone.get(z.id) ?? 0;
-        const zCoverage =
-          zTreesCount > 0 ? Math.round((zInspected / zTreesCount) * 1000) / 10 : 0;
-        const zHealthScore =
-          zTreesCount > 0
-            ? Math.round(
-                z.trees.reduce((acc, t) => acc + HEALTH_WEIGHT[t.healthStatus], 0) /
-                  zTreesCount,
-              )
-            : 100;
-        const healthyTreesCount = z.trees.filter(
-          (t) => t.healthStatus === HealthStatus.HEALTHY,
-        ).length;
-        return {
-          id: z.id,
-          farmId: z.farmId,
-          code: z.code,
-          name: z.name,
-          farmName: z.farm.name,
-          areaSqm: z.areaSqm ? Number(z.areaSqm) : null,
-          soilType: z.soilType,
-          treesCount: zTreesCount,
-          healthyTreesCount,
-          inspectedTreesCount: zInspected,
-          coveragePercent: zCoverage,
-          healthScorePercent: zHealthScore,
-          inspectionsCount: z._count.inspections,
-          openCasesCount: z.cases.length,
-        };
-      }),
+      zonesBreakdown: enrichedZones,
+      spatialClusters,
+      inspectionPriorities,
       recentCases,
       recentTasks,
       recentObservations,
